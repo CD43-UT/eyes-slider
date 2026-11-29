@@ -184,6 +184,7 @@
       const BLINK_KEYS = [0, 0.42, 1];
       const MIN = 1;
       const MAX = 100;
+      const EYE_SIZE = 200;
 
       const input = document.getElementById("eye-count");
       const output = document.getElementById("eye-count-value");
@@ -216,52 +217,55 @@
         return (start + slot * step) % EYES.length;
       }
 
-      function layoutEyes(count, width, height) {
-        const area = Math.max(1, width * height);
-        let size = Math.floor(Math.sqrt(area / count) * 0.8);
-        const floor = count > 48 ? 26 : 34;
-        size = Math.max(floor, Math.min(size, 280));
-        size = Math.min(size, Math.max(24, width - 4), Math.max(24, height - 4));
-        const freeW = Math.max(1, width - size);
-        const freeH = Math.max(1, height - size);
-        const minDist = size * (count > 60 ? 0.58 : count > 20 ? 0.74 : 0.86);
-        const minDist2 = minDist * minDist;
+      function layoutEyes(count, viewW, viewH) {
+        const size = EYE_SIZE;
         const seed = hash32(count * 997 + 11);
+        const bleed = Math.round(size * 0.48);
         const points = [];
         for (let i = 0; i < count; i += 1) {
-          let chosen = null;
-          for (let attempt = 0; attempt < 36; attempt += 1) {
-            const x = unit(seed + i * 131 + attempt * 17) * freeW;
-            const y = unit(seed + 8000 + i * 277 + attempt * 29) * freeH;
-            let clear = true;
-            for (let j = 0; j < points.length; j += 1) {
-              const dx = points[j].x - x;
-              const dy = points[j].y - y;
-              if (dx * dx + dy * dy < minDist2) {
-                clear = false;
-                break;
-              }
-            }
-            if (clear) {
-              chosen = { x, y };
-              break;
+          points.push({
+            x: -bleed + unit(seed + i * 131 + 3) * (viewW - size + bleed * 2),
+            y: -bleed + unit(seed + i * 277 + 91) * (viewH - size + bleed * 2),
+          });
+        }
+        const used = new Set();
+        function pick(salt) {
+          for (let k = 0; k < count; k += 1) {
+            const slot = hash32(seed + salt + k * 17) % count;
+            if (!used.has(slot)) {
+              used.add(slot);
+              return slot;
             }
           }
-          if (!chosen) {
-            const cols = Math.max(1, Math.ceil(Math.sqrt(count * (width / Math.max(1, height)))));
-            const rows = Math.ceil(count / cols);
-            const col = i % cols;
-            const row = Math.floor(i / cols);
-            const jx = (unit(seed + i * 19) - 0.5) * (freeW / cols) * 0.7;
-            const jy = (unit(seed + i * 23) - 0.5) * (freeH / rows) * 0.7;
-            const gx = cols === 1 ? freeW * unit(seed + 4) : (col / (cols - 1)) * freeW;
-            const gy = rows === 1 ? freeH * unit(seed + 8) : (row / (rows - 1)) * freeH;
-            chosen = {
-              x: Math.max(0, Math.min(freeW, gx + jx)),
-              y: Math.max(0, Math.min(freeH, gy + jy)),
-            };
-          }
-          points.push(chosen);
+          return 0;
+        }
+        if (count >= 2) {
+          const host = pick(21);
+          const guest = pick(22);
+          points[host] = {
+            x: viewW * (0.22 + unit(seed + 23) * 0.42) - size * 0.15,
+            y: viewH * (0.28 + unit(seed + 24) * 0.38),
+          };
+          points[guest] = {
+            x: points[host].x + (unit(seed + 25) - 0.2) * size * 0.55,
+            y: points[host].y + (unit(seed + 26) - 0.45) * size * 0.5,
+          };
+        }
+        if (count >= 1) {
+          const left = pick(101);
+          points[left].x = -size * (0.32 + unit(seed + 501) * 0.28);
+        }
+        if (count >= 3) {
+          const right = pick(202);
+          points[right].x = viewW - size * (0.4 + unit(seed + 502) * 0.28);
+        }
+        if (count >= 4) {
+          const top = pick(303);
+          points[top].y = -size * (0.28 + unit(seed + 503) * 0.26);
+        }
+        if (count >= 5) {
+          const bottom = pick(404);
+          points[bottom].y = viewH - size * (0.38 + unit(seed + 504) * 0.28);
         }
         return { size, points };
       }
@@ -270,13 +274,13 @@
         const box = eyes.getBoundingClientRect();
         const count = eyes.children.length;
         if (count < 1 || box.width < 20 || box.height < 20) return;
-        const { size, points } = layoutEyes(count, box.width, box.height);
+        const { size, points } = layoutEyes(count, window.innerWidth, window.innerHeight);
         for (let i = 0; i < count; i += 1) {
           const item = eyes.children[i];
           item.style.width = size + "px";
           item.style.height = size + "px";
-          item.style.left = points[i].x.toFixed(1) + "px";
-          item.style.top = points[i].y.toFixed(1) + "px";
+          item.style.left = (points[i].x - box.left).toFixed(1) + "px";
+          item.style.top = (points[i].y - box.top).toFixed(1) + "px";
         }
       }
 
