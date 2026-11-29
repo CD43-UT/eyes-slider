@@ -10,7 +10,6 @@
         --paper: #f6f1e8;
         --track: #e4d9c8;
         --accent: #c45c26;
-        --label: #f3ecdf;
       }
 
       * {
@@ -45,6 +44,8 @@
         border-radius: 999px;
         background: var(--paper);
         box-shadow: 0 10px 28px rgba(8, 4, 16, 0.28);
+        position: relative;
+        z-index: 2;
       }
 
       label {
@@ -93,7 +94,7 @@
       }
 
       output {
-        min-width: 2ch;
+        min-width: 3ch;
         font-size: 1.35rem;
         font-weight: 700;
         font-variant-numeric: tabular-nums;
@@ -104,55 +105,26 @@
       #field {
         flex: 1;
         min-height: 0;
-        display: grid;
-        place-items: center;
-        padding: 0.75rem 0.85rem 1rem;
+        position: relative;
       }
 
       #eyes {
-        display: grid;
-        grid-template-columns: repeat(var(--cols, 3), var(--cell, 8rem));
-        gap: var(--gap, 0.75rem);
-        justify-content: center;
-        align-content: center;
+        position: absolute;
+        inset: 0.35rem 0.55rem 0.65rem;
         margin: 0;
         padding: 0;
         list-style: none;
       }
 
-      #eyes > li {
-        margin: 0;
-        min-width: 0;
-      }
-
       .eye {
-        width: var(--cell, 8rem);
+        position: absolute;
         margin: 0;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: calc(var(--cell, 8rem) * 0.045);
-        min-width: 0;
       }
 
       .sprite {
         width: 100%;
-        aspect-ratio: 1;
+        height: 100%;
         display: block;
-        min-width: 0;
-        min-height: 0;
-      }
-
-      .eye figcaption {
-        width: 100%;
-        margin: 0;
-        color: var(--label);
-        font-size: clamp(0.62rem, calc(var(--cell, 8rem) * 0.115), 1.05rem);
-        font-weight: 600;
-        letter-spacing: 0.01em;
-        line-height: 1.15;
-        text-align: center;
-        text-wrap: balance;
       }
 
       @media (max-width: 520px) {
@@ -170,8 +142,8 @@
           font-size: 1.2rem;
         }
 
-        #field {
-          padding: 0.45rem 0.5rem 0.7rem;
+        #eyes {
+          inset: 0.25rem 0.35rem 0.4rem;
         }
       }
     </style>
@@ -183,10 +155,10 @@
         id="eye-count"
         type="range"
         min="1"
-        max="9"
+        max="100"
         value="9"
         aria-valuemin="1"
-        aria-valuemax="9"
+        aria-valuemax="100"
         aria-valuenow="9"
       />
       <output id="eye-count-value" for="eye-count">9</output>
@@ -196,29 +168,29 @@
     </main>
     <script>
       const EYES = [
-        ["eyes/bird.png?v=nine", "Bird"],
-        ["eyes/cat.png?v=nine", "Cat"],
-        ["eyes/goat.png?v=nine", "Goat"],
-        ["eyes/human.png?v=nine", "Human"],
-        ["eyes/husky.png?v=nine", "Husky"],
-        ["eyes/octopus.png?v=nine", "Octopus"],
-        ["eyes/owl.png?v=nine", "Owl"],
-        ["eyes/tree-frog.png?v=nine", "Tree Frog"],
-        ["eyes/shark.png?v=nine", "Shark"],
+        ["eyes/bird.png?v=scatter", "Bird"],
+        ["eyes/cat.png?v=scatter", "Cat"],
+        ["eyes/goat.png?v=scatter", "Goat"],
+        ["eyes/human.png?v=scatter", "Human"],
+        ["eyes/husky.png?v=scatter", "Husky"],
+        ["eyes/octopus.png?v=scatter", "Octopus"],
+        ["eyes/owl.png?v=scatter", "Owl"],
+        ["eyes/tree-frog.png?v=scatter", "Tree Frog"],
+        ["eyes/shark.png?v=scatter", "Shark"],
       ];
 
       const LOOK_X = [-24, -12, 0, 12, 24];
       const LOOK_Z = [-16, 0, 16];
       const BLINK_KEYS = [0, 0.42, 1];
       const MIN = 1;
-      const MAX = EYES.length;
+      const MAX = 100;
 
       const input = document.getElementById("eye-count");
       const output = document.getElementById("eye-count-value");
       const field = document.getElementById("field");
-      const grid = document.getElementById("eyes");
+      const eyes = document.getElementById("eyes");
 
-      const gaze = EYES.map(() => ({ x: 0, z: 0 }));
+      const gaze = Array.from({ length: MAX }, () => ({ x: 0, z: 0 }));
       const sheets = EYES.map(([src]) => {
         const image = new Image();
         image.src = src;
@@ -227,45 +199,101 @@
       let pointer = null;
       let lastNow = 0;
 
-      function fit() {
-        const count = grid.children.length;
-        const style = getComputedStyle(field);
-        const padX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
-        const padY = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
-        const availW = field.clientWidth - padX;
-        const availH = field.clientHeight - padY;
-        if (count < 1 || availW < 24 || availH < 24) return;
-
-        const gap = Math.max(8, Math.min(22, availW * 0.018));
-        const labelShare = 0.32;
-        let bestCols = 1;
-        let bestSize = 0;
-        for (let cols = 1; cols <= count; cols += 1) {
-          const rows = Math.ceil(count / cols);
-          const width = (availW - gap * (cols - 1)) / cols;
-          const height = (availH - gap * (rows - 1)) / rows;
-          const size = Math.min(width, height / (1 + labelShare));
-          if (size > bestSize) {
-            bestSize = size;
-            bestCols = cols;
-          }
-        }
-
-        const size = Math.max(48, Math.min(Math.floor(bestSize), 320));
-        grid.style.setProperty("--cols", String(bestCols));
-        grid.style.setProperty("--cell", size + "px");
-        grid.style.setProperty("--gap", gap.toFixed(2) + "px");
+      function hash32(n) {
+        let x = Math.imul(n >>> 0, 0x9e3779b1);
+        x = Math.imul(x ^ (x >>> 16), 0x85ebca6b);
+        x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35);
+        return (x ^ (x >>> 16)) >>> 0;
       }
 
-      function eyeMarkup(name) {
+      function unit(n) {
+        return hash32(n) / 4294967296;
+      }
+
+      function speciesIndex(count, slot) {
+        const start = hash32(count * 41 + 7) % EYES.length;
+        const step = (hash32(count * 97 + 3) % (EYES.length - 1)) + 1;
+        return (start + slot * step) % EYES.length;
+      }
+
+      function layoutEyes(count, width, height) {
+        const area = Math.max(1, width * height);
+        let size = Math.floor(Math.sqrt(area / count) * 0.8);
+        const floor = count > 48 ? 26 : 34;
+        size = Math.max(floor, Math.min(size, 280));
+        size = Math.min(size, Math.max(24, width - 4), Math.max(24, height - 4));
+        const freeW = Math.max(1, width - size);
+        const freeH = Math.max(1, height - size);
+        const minDist = size * (count > 60 ? 0.58 : count > 20 ? 0.74 : 0.86);
+        const minDist2 = minDist * minDist;
+        const seed = hash32(count * 997 + 11);
+        const points = [];
+        for (let i = 0; i < count; i += 1) {
+          let chosen = null;
+          for (let attempt = 0; attempt < 36; attempt += 1) {
+            const x = unit(seed + i * 131 + attempt * 17) * freeW;
+            const y = unit(seed + 8000 + i * 277 + attempt * 29) * freeH;
+            let clear = true;
+            for (let j = 0; j < points.length; j += 1) {
+              const dx = points[j].x - x;
+              const dy = points[j].y - y;
+              if (dx * dx + dy * dy < minDist2) {
+                clear = false;
+                break;
+              }
+            }
+            if (clear) {
+              chosen = { x, y };
+              break;
+            }
+          }
+          if (!chosen) {
+            const cols = Math.max(1, Math.ceil(Math.sqrt(count * (width / Math.max(1, height)))));
+            const rows = Math.ceil(count / cols);
+            const col = i % cols;
+            const row = Math.floor(i / cols);
+            const jx = (unit(seed + i * 19) - 0.5) * (freeW / cols) * 0.7;
+            const jy = (unit(seed + i * 23) - 0.5) * (freeH / rows) * 0.7;
+            const gx = cols === 1 ? freeW * unit(seed + 4) : (col / (cols - 1)) * freeW;
+            const gy = rows === 1 ? freeH * unit(seed + 8) : (row / (rows - 1)) * freeH;
+            chosen = {
+              x: Math.max(0, Math.min(freeW, gx + jx)),
+              y: Math.max(0, Math.min(freeH, gy + jy)),
+            };
+          }
+          points.push(chosen);
+        }
+        return { size, points };
+      }
+
+      function place() {
+        const box = eyes.getBoundingClientRect();
+        const count = eyes.children.length;
+        if (count < 1 || box.width < 20 || box.height < 20) return;
+        const { size, points } = layoutEyes(count, box.width, box.height);
+        for (let i = 0; i < count; i += 1) {
+          const item = eyes.children[i];
+          item.style.width = size + "px";
+          item.style.height = size + "px";
+          item.style.left = points[i].x.toFixed(1) + "px";
+          item.style.top = points[i].y.toFixed(1) + "px";
+        }
+      }
+
+      function eyeMarkup(slot, count) {
+        const index = speciesIndex(count, slot);
+        const name = EYES[index][1];
         return (
-          '<li><figure class="eye">' +
+          '<li class="eye">' +
           '<canvas class="sprite" role="img" aria-label="' +
           name +
-          '" width="224" height="224"></canvas>' +
-          "<figcaption>" +
+          '" data-species="' +
           name +
-          "</figcaption></figure></li>"
+          '" data-species-index="' +
+          index +
+          '" data-slot="' +
+          slot +
+          '" width="160" height="160"></canvas></li>'
         );
       }
 
@@ -275,21 +303,21 @@
         input.setAttribute("aria-valuenow", String(count));
         input.max = String(MAX);
         output.textContent = String(count);
-        if (grid.children.length !== count) {
+        if (eyes.children.length !== count) {
           const markup = [];
-          for (let index = 0; index < count; index += 1) {
-            markup.push(eyeMarkup(EYES[index][1]));
+          for (let slot = 0; slot < count; slot += 1) {
+            markup.push(eyeMarkup(slot, count));
           }
-          grid.innerHTML = markup.join("");
+          eyes.innerHTML = markup.join("");
         }
         const span = MAX - MIN;
         const filled = span === 0 ? 100 : ((count - MIN) / span) * 100;
         input.style.background =
           "linear-gradient(90deg, var(--accent) " + filled + "%, var(--track) " + filled + "%)";
-        fit();
+        place();
       }
 
-      function span(value, stops) {
+      function spanOf(value, stops) {
         const last = stops.length - 1;
         if (value <= stops[0]) return { i0: 0, i1: 0, t: 0 };
         if (value >= stops[last]) return { i0: last, i1: last, t: 0 };
@@ -302,17 +330,17 @@
         return { i0: last, i1: last, t: 0 };
       }
 
-      function smoothstep(unit) {
-        const t = Math.max(0, Math.min(1, unit));
+      function smoothstep(unitValue) {
+        const t = Math.max(0, Math.min(1, unitValue));
         return t * t * (3 - 2 * t);
       }
 
-      function blinkAmount(now, index) {
-        const period = 3400 + (index % 5) * 420;
-        const phase = (now + index * 710) % period;
+      function blinkAmount(now, slot) {
+        const period = 3000 + (slot % 7) * 340;
+        const phase = (now + slot * 470) % period;
         const closeMs = 460;
-        const holdMs = 180;
-        const openMs = 560;
+        const holdMs = 160;
+        const openMs = 540;
         const spanMs = closeMs + holdMs + openMs;
         if (phase < period - spanMs) return 0;
         const t = phase - (period - spanMs);
@@ -332,27 +360,24 @@
         }
         const ctx = canvas.getContext("2d");
         const cell = image.naturalWidth / LOOK_X.length;
-        const xs = span(lookX, LOOK_X);
-        const zs = span(lookZ, LOOK_Z);
-        const bs = span(blink, BLINK_KEYS);
+        const xs = spanOf(lookX, LOOK_X);
+        const zs = spanOf(lookZ, LOOK_Z);
+        const bs = spanOf(blink, BLINK_KEYS);
         const parts = [];
-        const blinks = [
+        [
           [bs.i0, 1 - bs.t],
           [bs.i1, bs.t],
-        ];
-        const zeds = [
-          [zs.i0, 1 - zs.t],
-          [zs.i1, zs.t],
-        ];
-        const exes = [
-          [xs.i0, 1 - xs.t],
-          [xs.i1, xs.t],
-        ];
-        blinks.forEach(([bi, bw]) => {
+        ].forEach(([bi, bw]) => {
           if (bw <= 0.001) return;
-          zeds.forEach(([zi, zw]) => {
+          [
+            [zs.i0, 1 - zs.t],
+            [zs.i1, zs.t],
+          ].forEach(([zi, zw]) => {
             if (zw <= 0.001) return;
-            exes.forEach(([xi, xw]) => {
+            [
+              [xs.i0, 1 - xs.t],
+              [xs.i1, xs.t],
+            ].forEach(([xi, xw]) => {
               const weight = bw * zw * xw;
               if (weight <= 0.001) return;
               parts.push({ col: xi, row: bi * LOOK_Z.length + zi, weight });
@@ -376,10 +401,11 @@
         const dt = lastNow ? Math.min(0.05, (now - lastNow) / 1000) : 0.016;
         lastNow = now;
         const follow = 1 - Math.exp(-dt * 7.5);
-        const sprites = grid.querySelectorAll(".sprite");
-        sprites.forEach((el, index) => {
+        const sprites = eyes.querySelectorAll(".sprite");
+        sprites.forEach((el) => {
+          const slot = Number(el.dataset.slot);
           const rect = el.getBoundingClientRect();
-          const reach = Math.max(rect.width * 1.25, 140);
+          const reach = Math.max(rect.width * 1.35, 120);
           let targetX = 0;
           let targetZ = 0;
           if (pointer && rect.width > 0) {
@@ -388,11 +414,11 @@
             targetX = Math.max(-24, Math.min(24, (dx / reach) * 24));
             targetZ = Math.max(-16, Math.min(16, (-dy / reach) * 16));
           }
-          const state = gaze[index];
+          const state = gaze[slot];
           state.x += (targetX - state.x) * follow;
           state.z += (targetZ - state.z) * follow;
-          const blink = blinkAmount(now, index);
-          paint(el, sheets[index], state.x, state.z, blink);
+          const blink = blinkAmount(now, slot);
+          paint(el, sheets[Number(el.dataset.speciesIndex)], state.x, state.z, blink);
           el.dataset.lookX = state.x.toFixed(2);
           el.dataset.lookZ = state.z.toFixed(2);
           el.dataset.blink = blink.toFixed(3);
@@ -408,7 +434,7 @@
       });
 
       input.addEventListener("input", () => render(input.value));
-      new ResizeObserver(fit).observe(field);
+      new ResizeObserver(place).observe(eyes);
       render(input.value);
       requestAnimationFrame(tick);
     </script>
