@@ -211,61 +211,47 @@
         return hash32(n) / 4294967296;
       }
 
-      function speciesIndex(count, slot) {
-        const start = hash32(count * 41 + 7) % EYES.length;
-        const step = (hash32(count * 97 + 3) % (EYES.length - 1)) + 1;
-        return (start + slot * step) % EYES.length;
+      function speciesIndex(_count, slot) {
+        return slot % EYES.length;
       }
 
       function layoutEyes(count, viewW, viewH) {
         const size = EYE_SIZE;
         const seed = hash32(count * 997 + 11);
-        const bleed = Math.round(size * 0.48);
+        const minStride = Math.round(size * 1.16);
+        let bestCols = 1;
+        let bestScore = Infinity;
+        for (let cols = 1; cols <= count; cols += 1) {
+          const rows = Math.ceil(count / cols);
+          const last = count - (rows - 1) * cols;
+          const aspect = (cols / rows) / (viewW / Math.max(1, viewH));
+          const score = Math.abs(Math.log(aspect)) + ((cols - last) / cols) * 0.4;
+          if (score < bestScore) {
+            bestScore = score;
+            bestCols = cols;
+          }
+        }
+        const cols = bestCols;
+        const rows = Math.ceil(count / cols);
+        const strideX = cols === 1 ? 0 : Math.max(minStride, (viewW - size) / (cols - 1));
+        const strideY = rows === 1 ? 0 : Math.max(minStride, (viewH - size) / (rows - 1));
+        const gridH = (rows - 1) * strideY + size;
+        const originY = (viewH - gridH) / 2;
+        const jitterX = Math.max(0, strideX - size) * 0.22;
+        const jitterY = Math.max(0, strideY - size) * 0.22;
         const points = [];
         for (let i = 0; i < count; i += 1) {
+          const col = i % cols;
+          const row = Math.floor(i / cols);
+          const inRow = Math.min(cols, count - row * cols);
+          const rowW = (inRow - 1) * strideX + size;
+          const originX = (viewW - rowW) / 2;
+          const jx = (unit(seed + i * 19) - 0.5) * 2 * jitterX;
+          const jy = (unit(seed + i * 23) - 0.5) * 2 * jitterY;
           points.push({
-            x: -bleed + unit(seed + i * 131 + 3) * (viewW - size + bleed * 2),
-            y: -bleed + unit(seed + i * 277 + 91) * (viewH - size + bleed * 2),
+            x: originX + col * strideX + jx,
+            y: originY + row * strideY + jy,
           });
-        }
-        const used = new Set();
-        function pick(salt) {
-          for (let k = 0; k < count; k += 1) {
-            const slot = hash32(seed + salt + k * 17) % count;
-            if (!used.has(slot)) {
-              used.add(slot);
-              return slot;
-            }
-          }
-          return 0;
-        }
-        if (count >= 2) {
-          const host = pick(21);
-          const guest = pick(22);
-          points[host] = {
-            x: viewW * (0.22 + unit(seed + 23) * 0.42) - size * 0.15,
-            y: viewH * (0.28 + unit(seed + 24) * 0.38),
-          };
-          points[guest] = {
-            x: points[host].x + (unit(seed + 25) - 0.2) * size * 0.55,
-            y: points[host].y + (unit(seed + 26) - 0.45) * size * 0.5,
-          };
-        }
-        if (count >= 1) {
-          const left = pick(101);
-          points[left].x = -size * (0.32 + unit(seed + 501) * 0.28);
-        }
-        if (count >= 3) {
-          const right = pick(202);
-          points[right].x = viewW - size * (0.4 + unit(seed + 502) * 0.28);
-        }
-        if (count >= 4) {
-          const top = pick(303);
-          points[top].y = -size * (0.28 + unit(seed + 503) * 0.26);
-        }
-        if (count >= 5) {
-          const bottom = pick(404);
-          points[bottom].y = viewH - size * (0.38 + unit(seed + 504) * 0.28);
         }
         return { size, points };
       }
