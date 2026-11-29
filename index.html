@@ -111,7 +111,7 @@
 
       #eyes {
         display: grid;
-        grid-template-columns: repeat(var(--cols, 5), var(--cell, 8rem));
+        grid-template-columns: repeat(var(--cols, 3), var(--cell, 8rem));
         gap: var(--gap, 0.75rem);
         justify-content: center;
         align-content: center;
@@ -138,11 +138,9 @@
       .sprite {
         width: 100%;
         aspect-ratio: 1;
+        display: block;
         min-width: 0;
         min-height: 0;
-        background-repeat: no-repeat;
-        background-size: 500% 900%;
-        background-position: 50% 12.5%;
       }
 
       .eye figcaption {
@@ -185,45 +183,33 @@
         id="eye-count"
         type="range"
         min="1"
-        max="20"
-        value="20"
+        max="9"
+        value="9"
         aria-valuemin="1"
-        aria-valuemax="20"
-        aria-valuenow="20"
+        aria-valuemax="9"
+        aria-valuenow="9"
       />
-      <output id="eye-count-value" for="eye-count">20</output>
+      <output id="eye-count-value" for="eye-count">9</output>
     </header>
     <main id="field">
       <ul id="eyes"></ul>
     </main>
     <script>
       const EYES = [
-        ["eyes/bird.png?v=track", "Bird", true],
-        ["eyes/cat.png?v=track", "Cat", true],
-        ["eyes/praying-mantis.png?v=track", "Praying Mantis", false],
-        ["eyes/chameleon.png?v=track", "Chameleon", false],
-        ["eyes/cuttlefish.png?v=track", "Cuttlefish", false],
-        ["eyes/dragonfly.png?v=track", "Dragonfly", false],
-        ["eyes/gecko.png?v=track", "Gecko", false],
-        ["eyes/goat.png?v=track", "Goat", true],
-        ["eyes/grasshopper.png?v=track", "Grasshopper", false],
-        ["eyes/honey-bee.png?v=track", "Honey Bee", false],
-        ["eyes/horsefly.png?v=track", "Horsefly", false],
-        ["eyes/housefly.png?v=track", "Housefly", false],
-        ["eyes/human.png?v=track", "Human", true],
-        ["eyes/husky.png?v=track", "Husky", true],
-        ["eyes/mantis-shrimp.png?v=track", "Mantis Shrimp", false],
-        ["eyes/monarch.png?v=track", "Monarch", false],
-        ["eyes/octopus.png?v=track", "Octopus", true],
-        ["eyes/owl.png?v=track", "Owl", true],
-        ["eyes/tree-frog.png?v=track", "Tree Frog", true],
-        ["eyes/shark.png?v=track", "Shark", true],
+        ["eyes/bird.png?v=nine", "Bird"],
+        ["eyes/cat.png?v=nine", "Cat"],
+        ["eyes/goat.png?v=nine", "Goat"],
+        ["eyes/human.png?v=nine", "Human"],
+        ["eyes/husky.png?v=nine", "Husky"],
+        ["eyes/octopus.png?v=nine", "Octopus"],
+        ["eyes/owl.png?v=nine", "Owl"],
+        ["eyes/tree-frog.png?v=nine", "Tree Frog"],
+        ["eyes/shark.png?v=nine", "Shark"],
       ];
 
       const LOOK_X = [-24, -12, 0, 12, 24];
       const LOOK_Z = [-16, 0, 16];
-      const COLS = LOOK_X.length;
-      const Z_ROWS = LOOK_Z.length;
+      const BLINK_KEYS = [0, 0.42, 1];
       const MIN = 1;
       const MAX = EYES.length;
 
@@ -233,12 +219,13 @@
       const grid = document.getElementById("eyes");
 
       const gaze = EYES.map(() => ({ x: 0, z: 0 }));
-      let pointer = null;
-
-      EYES.forEach(([src]) => {
+      const sheets = EYES.map(([src]) => {
         const image = new Image();
         image.src = src;
+        return image;
       });
+      let pointer = null;
+      let lastNow = 0;
 
       function fit() {
         const count = grid.children.length;
@@ -264,20 +251,18 @@
           }
         }
 
-        const size = Math.max(48, Math.min(Math.floor(bestSize), 280));
+        const size = Math.max(48, Math.min(Math.floor(bestSize), 320));
         grid.style.setProperty("--cols", String(bestCols));
         grid.style.setProperty("--cell", size + "px");
         grid.style.setProperty("--gap", gap.toFixed(2) + "px");
       }
 
-      function eyeMarkup(src, name) {
+      function eyeMarkup(name) {
         return (
           '<li><figure class="eye">' +
-          '<div class="sprite" role="img" aria-label="' +
+          '<canvas class="sprite" role="img" aria-label="' +
           name +
-          '" style="background-image:url(\'' +
-          src +
-          '\')"></div>' +
+          '" width="224" height="224"></canvas>' +
           "<figcaption>" +
           name +
           "</figcaption></figure></li>"
@@ -293,7 +278,7 @@
         if (grid.children.length !== count) {
           const markup = [];
           for (let index = 0; index < count; index += 1) {
-            markup.push(eyeMarkup(EYES[index][0], EYES[index][1]));
+            markup.push(eyeMarkup(EYES[index][1]));
           }
           grid.innerHTML = markup.join("");
         }
@@ -304,33 +289,93 @@
         fit();
       }
 
-      function nearest(value, stops) {
-        let best = 0;
-        let bestDistance = Infinity;
-        for (let index = 0; index < stops.length; index += 1) {
-          const distance = Math.abs(stops[index] - value);
-          if (distance < bestDistance) {
-            bestDistance = distance;
-            best = index;
+      function span(value, stops) {
+        const last = stops.length - 1;
+        if (value <= stops[0]) return { i0: 0, i1: 0, t: 0 };
+        if (value >= stops[last]) return { i0: last, i1: last, t: 0 };
+        for (let index = 0; index < last; index += 1) {
+          if (value <= stops[index + 1]) {
+            const width = stops[index + 1] - stops[index];
+            return { i0: index, i1: index + 1, t: (value - stops[index]) / width };
           }
         }
-        return best;
+        return { i0: last, i1: last, t: 0 };
       }
 
-      function blinkIndex(now, index, canBlink) {
-        if (!canBlink) return 0;
-        const period = 3200 + (index % 5) * 430;
-        const phase = (now + index * 670) % period;
-        const windowMs = 780;
-        if (phase < period - windowMs) return 0;
-        const t = (phase - (period - windowMs)) / windowMs;
-        if (t < 0.2) return 1;
-        if (t < 0.68) return 2;
-        if (t < 0.86) return 1;
-        return 0;
+      function smoothstep(unit) {
+        const t = Math.max(0, Math.min(1, unit));
+        return t * t * (3 - 2 * t);
+      }
+
+      function blinkAmount(now, index) {
+        const period = 3400 + (index % 5) * 420;
+        const phase = (now + index * 710) % period;
+        const closeMs = 460;
+        const holdMs = 180;
+        const openMs = 560;
+        const spanMs = closeMs + holdMs + openMs;
+        if (phase < period - spanMs) return 0;
+        const t = phase - (period - spanMs);
+        if (t < closeMs) return smoothstep(t / closeMs);
+        if (t < closeMs + holdMs) return 1;
+        return 1 - smoothstep((t - closeMs - holdMs) / openMs);
+      }
+
+      function paint(canvas, image, lookX, lookZ, blink) {
+        if (!image.complete || image.naturalWidth < 5) return;
+        const css = canvas.clientWidth;
+        if (css < 2) return;
+        const px = Math.max(2, Math.round(css * (window.devicePixelRatio || 1)));
+        if (canvas.width !== px || canvas.height !== px) {
+          canvas.width = px;
+          canvas.height = px;
+        }
+        const ctx = canvas.getContext("2d");
+        const cell = image.naturalWidth / LOOK_X.length;
+        const xs = span(lookX, LOOK_X);
+        const zs = span(lookZ, LOOK_Z);
+        const bs = span(blink, BLINK_KEYS);
+        const parts = [];
+        const blinks = [
+          [bs.i0, 1 - bs.t],
+          [bs.i1, bs.t],
+        ];
+        const zeds = [
+          [zs.i0, 1 - zs.t],
+          [zs.i1, zs.t],
+        ];
+        const exes = [
+          [xs.i0, 1 - xs.t],
+          [xs.i1, xs.t],
+        ];
+        blinks.forEach(([bi, bw]) => {
+          if (bw <= 0.001) return;
+          zeds.forEach(([zi, zw]) => {
+            if (zw <= 0.001) return;
+            exes.forEach(([xi, xw]) => {
+              const weight = bw * zw * xw;
+              if (weight <= 0.001) return;
+              parts.push({ col: xi, row: bi * LOOK_Z.length + zi, weight });
+            });
+          });
+        });
+
+        ctx.clearRect(0, 0, px, px);
+        ctx.globalCompositeOperation = "lighter";
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        parts.forEach((part) => {
+          ctx.globalAlpha = part.weight;
+          ctx.drawImage(image, part.col * cell, part.row * cell, cell, cell, 0, 0, px, px);
+        });
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = "source-over";
       }
 
       function tick(now) {
+        const dt = lastNow ? Math.min(0.05, (now - lastNow) / 1000) : 0.016;
+        lastNow = now;
+        const follow = 1 - Math.exp(-dt * 7.5);
         const sprites = grid.querySelectorAll(".sprite");
         sprites.forEach((el, index) => {
           const rect = el.getBoundingClientRect();
@@ -344,20 +389,13 @@
             targetZ = Math.max(-16, Math.min(16, (-dy / reach) * 16));
           }
           const state = gaze[index];
-          state.x += (targetX - state.x) * 0.28;
-          state.z += (targetZ - state.z) * 0.28;
-          const col = nearest(state.x, LOOK_X);
-          const zRow = nearest(state.z, LOOK_Z);
-          const blink = blinkIndex(now, index, EYES[index][2]);
-          const row = blink * Z_ROWS + zRow;
-          const x = (col / (COLS - 1)) * 100;
-          const y = (row / (3 * Z_ROWS - 1)) * 100;
-          el.style.backgroundPosition = x.toFixed(2) + "% " + y.toFixed(2) + "%";
-          el.dataset.col = String(col);
-          el.dataset.row = String(row);
-          el.dataset.blink = String(blink);
-          el.dataset.lookX = String(LOOK_X[col]);
-          el.dataset.lookZ = String(LOOK_Z[zRow]);
+          state.x += (targetX - state.x) * follow;
+          state.z += (targetZ - state.z) * follow;
+          const blink = blinkAmount(now, index);
+          paint(el, sheets[index], state.x, state.z, blink);
+          el.dataset.lookX = state.x.toFixed(2);
+          el.dataset.lookZ = state.z.toFixed(2);
+          el.dataset.blink = blink.toFixed(3);
         });
         requestAnimationFrame(tick);
       }
