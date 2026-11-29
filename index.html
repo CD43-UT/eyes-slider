@@ -200,13 +200,6 @@
       let pointer = null;
       let lastNow = 0;
 
-      function hash32(n) {
-        let x = Math.imul(n >>> 0, 0x9e3779b1);
-        x = Math.imul(x ^ (x >>> 16), 0x85ebca6b);
-        x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35);
-        return (x ^ (x >>> 16)) >>> 0;
-      }
-
       function speciesIndex(_count, slot) {
         return slot % EYES.length;
       }
@@ -220,32 +213,34 @@
         );
       }
 
-      function layoutEyes(count, bounds, bar) {
+      function layoutEyes(count, view, bar) {
         const size = EYE_SIZE;
-        const left = bounds.left;
-        const top = bounds.top;
-        const freeW = Math.max(1, bounds.right - bounds.left - size);
-        const freeH = Math.max(1, bounds.bottom - bounds.top - size);
-        const seed = hash32(count * 997 + 11);
+        const bleed = size / 2 - 1;
+        const left = view.left - bleed;
+        const top = view.top - bleed;
+        const right = view.right - size + bleed;
+        const bottom = view.bottom - size + bleed;
+        const freeW = Math.max(1, right - left);
+        const freeH = Math.max(1, bottom - top);
+
+        function clamp(point) {
+          point.x = Math.max(left, Math.min(right, point.x));
+          point.y = Math.max(top, Math.min(bottom, point.y));
+        }
 
         function inside(x, y) {
-          return x >= left && y >= top && x <= left + freeW && y <= top + freeH && !blocksBar(x, y, size, bar);
+          return x >= left && y >= top && x <= right && y <= bottom && !blocksBar(x, y, size, bar);
         }
 
         function sample(minDist) {
           const minDist2 = minDist * minDist;
-          let n = seed;
-          const next = () => {
-            n = hash32(n + 1);
-            return (n >>> 0) / 4294967296;
-          };
           const points = [];
-          const attempts = count > 40 ? 70 : 180;
+          const attempts = count > 40 ? 80 : 200;
           for (let i = 0; i < count; i += 1) {
             let chosen = null;
             for (let attempt = 0; attempt < attempts; attempt += 1) {
-              const x = left + next() * freeW;
-              const y = top + next() * freeH;
+              const x = left + Math.random() * freeW;
+              const y = top + Math.random() * freeH;
               if (!inside(x, y)) continue;
               let clear = true;
               for (let j = 0; j < points.length; j += 1) {
@@ -270,6 +265,14 @@
         let lo = 0;
         let hi = Math.min(freeW, freeH, size);
         let best = sample(0);
+        if (!best) {
+          best = [];
+          for (let i = 0; i < count; i += 1) {
+            const point = { x: left + Math.random() * freeW, y: top + Math.random() * freeH };
+            clamp(point);
+            best.push(point);
+          }
+        }
         for (let step = 0; step < 7; step += 1) {
           const mid = (lo + hi) / 2;
           const placed = sample(mid);
@@ -293,9 +296,10 @@
               let dy = best[i].y - best[j].y;
               let dist2 = dx * dx + dy * dy;
               if (dist2 < 1) {
-                dx = (i % 5) - 2;
-                dy = (j % 5) - 2;
-                dist2 = dx * dx + dy * dy || 1;
+                const angle = Math.random() * Math.PI * 2;
+                dx = Math.cos(angle);
+                dy = Math.sin(angle);
+                dist2 = 1;
               }
               const dist = Math.sqrt(dist2);
               if (dist < target) {
@@ -304,18 +308,103 @@
                 fy += dy * push;
               }
             }
-            let x = best[i].x + fx;
-            let y = best[i].y + fy;
-            x = Math.max(left, Math.min(left + freeW, x));
-            y = Math.max(top, Math.min(top + freeH, y));
-            if (blocksBar(x, y, size, bar)) {
-              y = Math.min(top + freeH, bar.bottom + 2);
+            best[i].x += fx;
+            best[i].y += fy;
+            clamp(best[i]);
+            if (blocksBar(best[i].x, best[i].y, size, bar)) {
+              best[i].y = Math.min(bottom, Math.max(top, bar.bottom + 4));
             }
-            best[i].x = x;
-            best[i].y = y;
           }
         }
+
+        hangHalfOff(best, view, size, bar, bleed);
         return { size, points: best };
+      }
+
+      function hangHalfOff(points, view, size, bar, bleed) {
+        const deepest = points.reduce((maxCut, point) => Math.max(maxCut, edgeCut(point, view, size)), 0);
+        if (deepest >= 85) return;
+        const goal = Math.min(3, points.length);
+        const sides = ["left", "right", "top", "bottom"];
+        for (let i = sides.length - 1; i > 0; i -= 1) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const swap = sides[i];
+          sides[i] = sides[j];
+          sides[j] = swap;
+        }
+        const used = new Set();
+        let hung = 0;
+        for (let s = 0; s < sides.length && hung < goal; s += 1) {
+          const side = sides[s];
+          let pick = -1;
+          let nearest = Infinity;
+          for (let i = 0; i < points.length; i += 1) {
+            if (used.has(i)) continue;
+            const point = points[i];
+            const dist =
+              side === "left"
+                ? point.x - view.left
+                : side === "right"
+                  ? view.right - (point.x + size)
+                  : side === "top"
+                    ? point.y - view.top
+                    : view.bottom - (point.y + size);
+            if (dist < nearest) {
+              nearest = dist;
+              pick = i;
+            }
+          }
+          if (pick < 0) continue;
+          const point = points[pick];
+          const saved = { x: point.x, y: point.y };
+          let accepted = false;
+          for (let attempt = 0; attempt < 16; attempt += 1) {
+            const cut = 88 + Math.random() * (bleed - 88);
+            if (side === "left") point.x = view.left - cut;
+            else if (side === "right") point.x = view.right - size + cut;
+            else if (side === "top") point.y = view.top - cut;
+            else point.y = view.bottom - size + cut;
+            if (side === "left" || side === "right") {
+              point.y = view.top - bleed + Math.random() * (view.bottom - view.top - size + bleed * 2);
+            } else {
+              point.x = view.left - bleed + Math.random() * (view.right - view.left - size + bleed * 2);
+            }
+            point.x = Math.max(view.left - bleed, Math.min(view.right - size + bleed, point.x));
+            point.y = Math.max(view.top - bleed, Math.min(view.bottom - size + bleed, point.y));
+            if (blocksBar(point.x, point.y, size, bar)) continue;
+            let crowded = false;
+            for (let j = 0; j < points.length; j += 1) {
+              if (j === pick) continue;
+              const dx = point.x - points[j].x;
+              const dy = point.y - points[j].y;
+              if (dx * dx + dy * dy < size * size * 0.36) {
+                crowded = true;
+                break;
+              }
+            }
+            if (!crowded) {
+              accepted = true;
+              break;
+            }
+          }
+          if (!accepted) {
+            point.x = saved.x;
+            point.y = saved.y;
+            continue;
+          }
+          used.add(pick);
+          hung += 1;
+        }
+      }
+
+      function edgeCut(point, view, size) {
+        return Math.max(
+          view.left - point.x,
+          view.top - point.y,
+          point.x + size - view.right,
+          point.y + size - view.bottom,
+          0
+        );
       }
 
       function place() {
@@ -323,13 +412,13 @@
         const count = eyes.children.length;
         if (count < 1 || box.width < 20 || box.height < 20) return;
         const bar = document.querySelector(".bar").getBoundingClientRect();
-        const bounds = {
-          left: 2,
-          top: 2,
-          right: window.innerWidth - 2,
-          bottom: window.innerHeight - 2,
+        const view = {
+          left: 0,
+          top: 0,
+          right: window.innerWidth,
+          bottom: window.innerHeight,
         };
-        const { size, points } = layoutEyes(count, bounds, bar);
+        const { size, points } = layoutEyes(count, view, bar);
         for (let i = 0; i < count; i += 1) {
           const item = eyes.children[i];
           item.style.width = size + "px";
