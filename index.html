@@ -110,73 +110,39 @@
 
       #eyes {
         display: grid;
-        grid-template-columns: repeat(var(--cols, 3), var(--eye, 4.5rem));
+        grid-template-columns: repeat(var(--cols, 5), var(--eye, 6.5rem));
         gap: var(--gap, 0.75rem);
         justify-content: center;
         align-content: center;
+        margin: 0;
+        padding: 0;
       }
 
-      .eye {
-        width: var(--eye, 4.5rem);
-        height: calc(var(--eye, 4.5rem) * 0.72);
-        border-radius: 50%;
-        background: radial-gradient(120% 95% at 50% 28%, #ffffff 0%, #f3ecdf 58%, #e3d5c4 100%);
-        box-shadow:
-          inset 0 0 0 calc(var(--eye, 4.5rem) * 0.04) #241c33,
-          0 calc(var(--eye, 4.5rem) * 0.045) calc(var(--eye, 4.5rem) * 0.09) rgba(8, 4, 16, 0.28);
-        display: grid;
-        place-items: center;
-        position: relative;
-        overflow: hidden;
+      .slot {
+        width: var(--eye, 6.5rem);
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.18rem;
       }
 
-      .iris {
-        --gx: 0%;
-        --gy: 0%;
-        width: 44%;
-        aspect-ratio: 1;
-        border-radius: 50%;
-        background: radial-gradient(
-          circle at 34% 30%,
-          color-mix(in srgb, var(--iris) 62%, white) 0%,
-          var(--iris) 46%,
-          color-mix(in srgb, var(--iris) 35%, black) 100%
-        );
-        transform: translate(var(--gx), var(--gy));
-        display: grid;
-        place-items: center;
-        position: relative;
-        box-shadow: inset 0 0 0 1px rgba(20, 10, 8, 0.28);
+      canvas.eye {
+        width: var(--eye, 6.5rem);
+        height: var(--eye, 6.5rem);
+        display: block;
       }
 
-      .pupil {
-        width: 46%;
-        aspect-ratio: 1;
-        border-radius: 50%;
-        background: radial-gradient(circle at 40% 36%, #2a2433 0%, #100e14 70%);
-      }
-
-      .glint {
-        position: absolute;
-        top: 16%;
-        left: 18%;
-        width: 24%;
-        aspect-ratio: 1;
-        border-radius: 50%;
-        background: rgba(255, 255, 255, 0.92);
-      }
-
-      .lid {
-        position: absolute;
-        inset: 0;
-        z-index: 2;
-        border-radius: inherit;
-        background: radial-gradient(120% 95% at 50% 28%, #ffffff 0%, #f3ecdf 58%, #e3d5c4 100%);
-        box-shadow: inset 0 -12% 16% rgba(120, 86, 58, 0.22);
-        transform: scaleY(0);
-        transform-origin: center top;
-        pointer-events: none;
-        transition: transform 0.11s ease-in-out;
+      figcaption {
+        width: 100%;
+        height: var(--label, 2.15rem);
+        margin: 0;
+        color: #f6f1e8;
+        font-size: clamp(0.62rem, calc(var(--eye, 6.5rem) * 0.112), 0.92rem);
+        font-weight: 650;
+        letter-spacing: 0.01em;
+        line-height: 1.15;
+        text-align: center;
       }
 
       @media (max-width: 520px) {
@@ -207,21 +173,20 @@
         id="eye-count"
         type="range"
         min="1"
-        max="40"
-        value="6"
+        max="20"
+        value="20"
         aria-valuemin="1"
-        aria-valuemax="40"
-        aria-valuenow="6"
+        aria-valuemax="20"
+        aria-valuenow="20"
       />
-      <output id="eye-count-value" for="eye-count">6</output>
+      <output id="eye-count-value" for="eye-count">20</output>
     </header>
     <main id="field">
-      <div id="eyes" aria-hidden="true"></div>
+      <div id="eyes"></div>
     </main>
     <script>
       const MIN = 1;
-      const MAX = 40;
-      const IRISES = ["#2b6cb0", "#2f855a", "#8a5a32", "#3d5a40", "#1e4e8c", "#b7791f", "#6b4c7a", "#3f6f8a"];
+      const MAX = 20;
 
       const input = document.getElementById("eye-count");
       const output = document.getElementById("eye-count-value");
@@ -233,36 +198,802 @@
       document.addEventListener("pointermove", (event) => {
         pointer = { x: event.clientX, y: event.clientY };
       });
-
       document.addEventListener("pointerout", (event) => {
         if (!event.relatedTarget) pointer = null;
       });
-
       window.addEventListener("blur", () => {
         pointer = null;
       });
 
+      function almond(ctx, cx, cy, rx, ry) {
+        ctx.beginPath();
+        ctx.moveTo(cx - rx, cy);
+        ctx.bezierCurveTo(cx - rx * 0.45, cy - ry, cx + rx * 0.45, cy - ry, cx + rx, cy);
+        ctx.bezierCurveTo(cx + rx * 0.45, cy + ry * 0.92, cx - rx * 0.45, cy + ry * 0.92, cx - rx, cy);
+        ctx.closePath();
+      }
+
+      function roundPupil(ctx, s, rx, ry) {
+        ctx.beginPath();
+        ctx.ellipse(0, 0, s * rx, s * ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      function glint(ctx, x, y, r) {
+        ctx.save();
+        ctx.fillStyle = "rgba(255,255,255,0.9)";
+        ctx.beginPath();
+        ctx.ellipse(x - r * 0.32, y - r * 0.34, r * 0.16, r * 0.11, -0.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 0.55;
+        ctx.beginPath();
+        ctx.arc(x + r * 0.28, y + r * 0.3, r * 0.06, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function rim(ctx, cx, cy, r, s) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(255, 236, 214, 0.22)";
+        ctx.lineWidth = Math.max(1, s * 0.014);
+        ctx.stroke();
+      }
+
+      function fibers(ctx, ix, iy, ir, color) {
+        ctx.save();
+        ctx.translate(ix, iy);
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = 0.33;
+        ctx.lineWidth = Math.max(0.6, ir * 0.035);
+        for (let i = 0; i < 32; i += 1) {
+          const a = (i / 32) * Math.PI * 2;
+          const wobble = 0.82 + ((i * 17) % 7) * 0.025;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * ir * 0.28, Math.sin(a) * ir * 0.28);
+          ctx.lineTo(Math.cos(a) * ir * wobble, Math.sin(a) * ir * wobble);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function disc(ctx, cx, cy, r) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      }
+
+      function paintIris(ctx, ix, iy, ir, stops) {
+        const g = ctx.createRadialGradient(ix - ir * 0.18, iy - ir * 0.22, ir * 0.08, ix, iy, ir);
+        stops.forEach(([t, c]) => g.addColorStop(t, c));
+        ctx.beginPath();
+        ctx.arc(ix, iy, ir, 0, Math.PI * 2);
+        ctx.fillStyle = g;
+        ctx.fill();
+        ctx.lineWidth = Math.max(1, ir * 0.06);
+        ctx.strokeStyle = "rgba(12, 8, 6, 0.55)";
+        ctx.stroke();
+      }
+
+      function tissueFeathers(ctx, s, cx, cy, R, dark, mid, light) {
+        const g = ctx.createRadialGradient(cx, cy, R * 0.2, cx, cy, R);
+        g.addColorStop(0, light);
+        g.addColorStop(0.55, mid);
+        g.addColorStop(1, dark);
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, s, s);
+        ctx.strokeStyle = "rgba(40, 24, 12, 0.35)";
+        ctx.lineWidth = Math.max(0.8, s * 0.012);
+        for (let i = 0; i < 14; i += 1) {
+          const a = -2.4 + (i / 13) * 4.8;
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(a) * R * 0.42, cy + Math.sin(a) * R * 0.42);
+          ctx.quadraticCurveTo(
+            cx + Math.cos(a) * R * 0.78,
+            cy + Math.sin(a) * R * 0.55,
+            cx + Math.cos(a) * R * 0.98,
+            cy + Math.sin(a) * R * 0.98
+          );
+          ctx.stroke();
+        }
+      }
+
+      function tissueFur(ctx, s, cx, cy, R, inner, outer, stripe) {
+        const g = ctx.createRadialGradient(cx, cy, R * 0.15, cx, cy, R);
+        g.addColorStop(0, inner);
+        g.addColorStop(1, outer);
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, s, s);
+        if (!stripe) return;
+        ctx.strokeStyle = stripe;
+        ctx.globalAlpha = 0.45;
+        ctx.lineWidth = Math.max(1, s * 0.02);
+        for (let i = -3; i <= 3; i += 1) {
+          ctx.beginPath();
+          ctx.moveTo(cx - R, cy + i * s * 0.07);
+          ctx.bezierCurveTo(cx - R * 0.2, cy + i * s * 0.05, cx + R * 0.2, cy + i * s * 0.09, cx + R, cy + i * s * 0.06);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      function tissueSkin(ctx, s, cx, cy, R, deep, light, pores) {
+        const g = ctx.createRadialGradient(cx, cy - R * 0.2, R * 0.1, cx, cy, R);
+        g.addColorStop(0, light);
+        g.addColorStop(1, deep);
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, s, s);
+        ctx.fillStyle = pores;
+        for (let i = 0; i < 18; i += 1) {
+          const a = i * 1.7;
+          const rr = R * (0.55 + (i % 5) * 0.08);
+          ctx.globalAlpha = 0.35;
+          ctx.beginPath();
+          ctx.arc(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr * 0.85, s * 0.012, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      function lidCover(ctx, s, cx, cy, rx, ry, blink, color) {
+        if (blink < 0.02) return;
+        ctx.save();
+        almond(ctx, cx, cy, rx, ry);
+        ctx.clip();
+        const top = cy - ry;
+        const cover = ry * 2 * blink;
+        ctx.fillStyle = color;
+        ctx.fillRect(cx - rx - 2, top, rx * 2 + 4, cover);
+        ctx.strokeStyle = "rgba(40, 18, 10, 0.35)";
+        ctx.lineWidth = Math.max(1, s * 0.015);
+        ctx.beginPath();
+        ctx.moveTo(cx - rx, top + cover);
+        ctx.quadraticCurveTo(cx, top + cover + ry * 0.18, cx + rx, top + cover);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function cameraEye(ctx, s, spec, look, blink) {
+        const cx = s / 2;
+        const cy = s / 2;
+        const R = s * 0.47;
+        ctx.clearRect(0, 0, s, s);
+        ctx.save();
+        disc(ctx, cx, cy, R);
+        ctx.clip();
+        spec.tissue(ctx, s, cx, cy, R);
+        const rx = s * spec.rx;
+        const ry = s * spec.ry;
+        ctx.save();
+        almond(ctx, cx, cy, rx, ry);
+        ctx.clip();
+        ctx.fillStyle = spec.sclera;
+        ctx.fillRect(0, 0, s, s);
+        const ix = cx + look.x * 0.25;
+        const iy = cy + look.y * 0.25;
+        const ir = s * spec.iris;
+        paintIris(ctx, ix, iy, ir, spec.stops);
+        fibers(ctx, ix, iy, ir * 0.92, spec.fiber);
+        ctx.save();
+        ctx.translate(ix + look.x, iy + look.y);
+        ctx.fillStyle = "#100c0a";
+        if (spec.pupil) spec.pupil(ctx, s);
+        else roundPupil(ctx, s, 0.072, 0.072);
+        ctx.restore();
+        glint(ctx, ix, iy, ir);
+        ctx.restore();
+        lidCover(ctx, s, cx, cy, rx, ry, spec.blinks ? blink : 0, spec.lid);
+        ctx.restore();
+        rim(ctx, cx, cy, R, s);
+      }
+
+      function hexPath(ctx, x, y, r) {
+        ctx.beginPath();
+        for (let i = 0; i < 6; i += 1) {
+          const a = Math.PI / 6 + (i * Math.PI) / 3;
+          const px = x + Math.cos(a) * r;
+          const py = y + Math.sin(a) * r;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+      }
+
+      function compound(ctx, s, spec, look) {
+        const cx = s / 2;
+        const cy = s / 2;
+        const R = s * 0.47;
+        ctx.clearRect(0, 0, s, s);
+        ctx.save();
+        disc(ctx, cx, cy, R);
+        ctx.clip();
+        const base = ctx.createRadialGradient(cx - R * 0.25, cy - R * 0.3, R * 0.05, cx, cy, R);
+        base.addColorStop(0, spec.hi);
+        base.addColorStop(0.55, spec.mid);
+        base.addColorStop(1, spec.lo);
+        ctx.fillStyle = base;
+        ctx.fillRect(0, 0, s, s);
+        if (spec.paint) spec.paint(ctx, s, cx, cy, R);
+        const hr = s * (spec.hex || 0.062);
+        const dx = hr * 1.72;
+        const dy = hr * 1.5;
+        const px = cx + look.x * 1.6;
+        const py = cy + look.y * 1.6;
+        const reach = R * (spec.pupilReach || 0.26);
+        for (let row = -14; row <= 14; row += 1) {
+          for (let col = -14; col <= 14; col += 1) {
+            const x = cx + col * dx + (row % 2 ? dx * 0.5 : 0);
+            const y = cy + row * dy;
+            if (Math.hypot(x - cx, y - cy) > R + hr * 0.2) continue;
+            hexPath(ctx, x, y, hr * 0.9);
+            const d = Math.hypot(x - px, y - py);
+            ctx.fillStyle = d < reach ? "rgba(0,0,0," + (0.78 * (1 - d / reach)).toFixed(3) + ")" : "rgba(255,255,255,0.04)";
+            ctx.fill();
+            ctx.strokeStyle = spec.edge;
+            ctx.lineWidth = Math.max(0.6, s * 0.006);
+            ctx.stroke();
+          }
+        }
+        const shine = ctx.createRadialGradient(cx - R * 0.28, cy - R * 0.34, R * 0.02, cx, cy, R);
+        shine.addColorStop(0, "rgba(255,255,255,0.28)");
+        shine.addColorStop(0.35, "rgba(255,255,255,0)");
+        shine.addColorStop(1, "rgba(0,0,0,0.28)");
+        ctx.fillStyle = shine;
+        ctx.fillRect(0, 0, s, s);
+        ctx.restore();
+        rim(ctx, cx, cy, R, s);
+      }
+
+      function drawChameleon(ctx, s, look, blink) {
+        const cx = s / 2;
+        const cy = s / 2;
+        const R = s * 0.47;
+        ctx.clearRect(0, 0, s, s);
+        ctx.save();
+        disc(ctx, cx, cy, R);
+        ctx.clip();
+        const g = ctx.createRadialGradient(cx, cy, s * 0.08, cx, cy, R);
+        g.addColorStop(0, "#dcd66c");
+        g.addColorStop(0.35, "#94c751");
+        g.addColorStop(0.72, "#47943b");
+        g.addColorStop(1, "#1d4a16");
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, s, s);
+        ctx.fillStyle = "rgba(20, 50, 12, 0.28)";
+        const step = s * 0.09;
+        for (let y = step; y < s; y += step) {
+          for (let x = step * 0.5; x < s; x += step) {
+            const ox = ((Math.round(y / step) % 2) * step) / 2;
+            ctx.beginPath();
+            ctx.arc(x + ox, y, s * 0.028, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        const ix = cx + look.x * 0.15;
+        const iy = cy + look.y * 0.15;
+        const hole = s * 0.2;
+        ctx.beginPath();
+        ctx.arc(ix, iy, hole, 0, Math.PI * 2);
+        ctx.fillStyle = "#1a1408";
+        ctx.fill();
+        paintIris(ctx, ix, iy, hole * 0.86, [
+          [0, "#f3d988"],
+          [0.45, "#edc25a"],
+          [0.78, "#c29434"],
+          [1, "#342b00"]
+        ]);
+        ctx.save();
+        ctx.translate(ix + look.x * 0.4, iy + look.y * 0.4);
+        ctx.fillStyle = "#100c08";
+        roundPupil(ctx, s, 0.045, 0.045);
+        ctx.restore();
+        glint(ctx, ix, iy, hole * 0.7);
+        ctx.restore();
+        rim(ctx, cx, cy, R, s);
+      }
+
+      function drawCuttlefish(ctx, s, look) {
+        const cx = s / 2;
+        const cy = s / 2;
+        const R = s * 0.47;
+        ctx.clearRect(0, 0, s, s);
+        ctx.save();
+        disc(ctx, cx, cy, R);
+        ctx.clip();
+        ctx.fillStyle = "#2c332c";
+        ctx.fillRect(0, 0, s, s);
+        const ix = cx + look.x * 0.2;
+        const iy = cy + look.y * 0.2;
+        const ir = s * 0.36;
+        paintIris(ctx, ix, iy, ir, [
+          [0, "#e4e4d6"],
+          [0.4, "#cdd0ba"],
+          [0.75, "#9ea894"],
+          [1, "#3d463c"]
+        ]);
+        fibers(ctx, ix, iy, ir * 0.9, "rgba(60, 70, 50, 0.45)");
+        ctx.save();
+        ctx.translate(ix + look.x, iy + look.y);
+        ctx.strokeStyle = "#0c0e0c";
+        ctx.fillStyle = "#0c0e0c";
+        ctx.lineWidth = s * 0.055;
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+        const w = s * 0.2;
+        const h = s * 0.11;
+        ctx.beginPath();
+        ctx.moveTo(-w, -h * 0.15);
+        ctx.lineTo(-w * 0.48, h);
+        ctx.lineTo(0, -h * 0.05);
+        ctx.lineTo(w * 0.48, h);
+        ctx.lineTo(w, -h * 0.15);
+        ctx.stroke();
+        ctx.restore();
+        glint(ctx, ix, iy, ir);
+        ctx.restore();
+        rim(ctx, cx, cy, R, s);
+      }
+
+      function drawGecko(ctx, s, look) {
+        const cx = s / 2;
+        const cy = s / 2;
+        const R = s * 0.47;
+        ctx.clearRect(0, 0, s, s);
+        ctx.save();
+        disc(ctx, cx, cy, R);
+        ctx.clip();
+        const skin = ctx.createRadialGradient(cx, cy, R * 0.7, cx, cy, R);
+        skin.addColorStop(0, "#6d7a62");
+        skin.addColorStop(1, "#3d4a38");
+        ctx.fillStyle = skin;
+        ctx.fillRect(0, 0, s, s);
+        ctx.fillStyle = "rgba(20, 28, 16, 0.35)";
+        for (let i = 0; i < 22; i += 1) {
+          const a = i * 0.85;
+          ctx.beginPath();
+          ctx.ellipse(cx + Math.cos(a) * R * 0.82, cy + Math.sin(a) * R * 0.82, s * 0.035, s * 0.022, a, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        const ix = cx + look.x * 0.2;
+        const iy = cy + look.y * 0.2;
+        const ir = s * 0.34;
+        paintIris(ctx, ix, iy, ir, [
+          [0, "#d3d9d0"],
+          [0.42, "#bacaca"],
+          [0.74, "#889ca4"],
+          [1, "#3a464c"]
+        ]);
+        fibers(ctx, ix, iy, ir * 0.9, "rgba(40, 55, 48, 0.4)");
+        ctx.save();
+        ctx.translate(ix + look.x, iy + look.y);
+        ctx.fillStyle = "#121416";
+        roundPupil(ctx, s, 0.018, 0.2);
+        const beads = [-0.16, -0.055, 0.055, 0.16];
+        beads.forEach((t, i) => {
+          ctx.beginPath();
+          ctx.arc(0, s * t, s * (i === 1 || i === 2 ? 0.042 : 0.03), 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.restore();
+        glint(ctx, ix, iy, ir);
+        ctx.restore();
+        rim(ctx, cx, cy, R, s);
+      }
+
+      function drawShark(ctx, s, look, blink) {
+        const cx = s / 2;
+        const cy = s / 2;
+        const R = s * 0.47;
+        ctx.clearRect(0, 0, s, s);
+        ctx.save();
+        disc(ctx, cx, cy, R);
+        ctx.clip();
+        ctx.fillStyle = "#14181c";
+        ctx.fillRect(0, 0, s, s);
+        ctx.beginPath();
+        ctx.arc(cx, cy, R * 0.9, 0, Math.PI * 2);
+        ctx.strokeStyle = "#8aa0ab";
+        ctx.lineWidth = s * 0.045;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(cx, cy, R * 0.72, 0, Math.PI * 2);
+        ctx.strokeStyle = "#5c6e78";
+        ctx.lineWidth = s * 0.03;
+        ctx.stroke();
+        const ix = cx + look.x * 0.15;
+        const iy = cy + look.y * 0.15;
+        const ir = s * 0.24;
+        ctx.beginPath();
+        ctx.arc(ix, iy, ir * 1.15, 0, Math.PI * 2);
+        ctx.fillStyle = "#d5dde2";
+        ctx.fill();
+        paintIris(ctx, ix, iy, ir, [
+          [0, "#d5dde2"],
+          [0.35, "#b1bdc4"],
+          [0.7, "#94a0a8"],
+          [1, "#3e4a52"]
+        ]);
+        ctx.save();
+        ctx.translate(ix + look.x, iy + look.y);
+        ctx.fillStyle = "#101416";
+        roundPupil(ctx, s, 0.035, 0.11);
+        ctx.restore();
+        glint(ctx, ix, iy, ir);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, R * 0.62, 0, Math.PI * 2);
+        ctx.clip();
+        const sweep = -0.15 + blink * 1.35;
+        ctx.fillStyle = "rgba(186, 198, 206, 0.55)";
+        ctx.beginPath();
+        ctx.ellipse(cx - s * 0.22 + sweep * s * 0.28, cy, s * 0.2, s * 0.34, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        ctx.restore();
+        rim(ctx, cx, cy, R, s);
+      }
+
+      const SPECIES = [
+        {
+          name: "Bird",
+          blinks: true,
+          draw(ctx, s, look, blink) {
+            cameraEye(ctx, s, {
+              rx: 0.4,
+              ry: 0.26,
+              iris: 0.22,
+              sclera: "#f3ecdf",
+              lid: "#6b5340",
+              fiber: "rgba(120, 60, 10, 0.55)",
+              blinks: true,
+              stops: [[0, "#ffe480"], [0.35, "#f9c241"], [0.7, "#c28800"], [1, "#5a3208"]],
+              tissue: (c, ss, cx, cy, R) => tissueFeathers(c, ss, cx, cy, R, "#5a4c3b", "#947b5d", "#c2ac8d")
+            }, look, blink);
+          }
+        },
+        {
+          name: "Cat",
+          blinks: true,
+          draw(ctx, s, look, blink) {
+            cameraEye(ctx, s, {
+              rx: 0.4,
+              ry: 0.24,
+              iris: 0.2,
+              sclera: "#f4efe4",
+              lid: "#8d8a84",
+              fiber: "rgba(40, 80, 10, 0.4)",
+              blinks: true,
+              stops: [[0, "#e6f35a"], [0.4, "#b1e034"], [0.72, "#5a9e00"], [1, "#1c3a04"]],
+              pupil: (c, ss) => roundPupil(c, ss, 0.028, 0.13),
+              tissue: (c, ss, cx, cy, R) => tissueFur(c, ss, cx, cy, R, "#b1aeaa", "#6e6c68", "rgba(50,48,46,0.7)")
+            }, look, blink);
+          }
+        },
+        {
+          name: "Praying Mantis",
+          draw(ctx, s, look) {
+            compound(ctx, s, {
+              hi: "#c2dc7b",
+              mid: "#98ca5a",
+              lo: "#3d6a18",
+              edge: "rgba(20, 40, 8, 0.55)",
+              hex: 0.058
+            }, look);
+          }
+        },
+        {
+          name: "Chameleon",
+          draw: drawChameleon
+        },
+        {
+          name: "Cuttlefish",
+          draw: drawCuttlefish
+        },
+        {
+          name: "Dragonfly",
+          draw(ctx, s, look) {
+            compound(ctx, s, {
+              hi: "#41c2f9",
+              mid: "#1a6eaa",
+              lo: "#0c1520",
+              edge: "rgba(0, 8, 16, 0.55)",
+              hex: 0.05,
+              paint(c, ss, cx, cy, R) {
+                const g = c.createLinearGradient(0, ss, 0, 0);
+                g.addColorStop(0, "#070b10");
+                g.addColorStop(0.42, "#0e2438");
+                g.addColorStop(0.62, "#1a78b8");
+                g.addColorStop(1, "#3ec0f6");
+                c.fillStyle = g;
+                c.fillRect(0, 0, ss, ss);
+              }
+            }, look);
+          }
+        },
+        {
+          name: "Gecko",
+          draw: drawGecko
+        },
+        {
+          name: "Goat",
+          blinks: true,
+          draw(ctx, s, look, blink) {
+            cameraEye(ctx, s, {
+              rx: 0.4,
+              ry: 0.25,
+              iris: 0.22,
+              sclera: "#f7f1e4",
+              lid: "#b79a72",
+              fiber: "rgba(120, 80, 20, 0.4)",
+              blinks: true,
+              stops: [[0, "#f3e1ac"], [0.45, "#e4c77b"], [0.75, "#b18f47"], [1, "#5c4014"]],
+              pupil: (c, ss) => roundPupil(c, ss, 0.155, 0.038),
+              tissue(c, ss, cx, cy, R) {
+                tissueFur(c, ss, cx, cy, R, "#cdba9e", "#8c7048", null);
+                c.strokeStyle = "rgba(90, 60, 30, 0.35)";
+                c.lineWidth = Math.max(0.8, ss * 0.012);
+                for (let i = 0; i < 16; i += 1) {
+                  const a = (i / 16) * Math.PI * 2;
+                  c.beginPath();
+                  c.moveTo(cx + Math.cos(a) * R * 0.62, cy + Math.sin(a) * R * 0.62);
+                  c.lineTo(cx + Math.cos(a) * R * 0.98, cy + Math.sin(a) * R * 0.98);
+                  c.stroke();
+                }
+              }
+            }, look, blink);
+          }
+        },
+        {
+          name: "Grasshopper",
+          draw(ctx, s, look) {
+            compound(ctx, s, {
+              hi: "#8a6240",
+              mid: "#684028",
+              lo: "#1a100c",
+              edge: "rgba(10, 6, 4, 0.6)",
+              hex: 0.058,
+              paint(c, ss) {
+                for (let i = 0; i < 7; i += 1) {
+                  c.fillStyle = i % 2 ? "#3a2416" : "#6a4530";
+                  c.fillRect(0, (ss / 7) * i, ss, ss / 7 + 1);
+                }
+              }
+            }, look);
+          }
+        },
+        {
+          name: "Honey Bee",
+          draw(ctx, s, look) {
+            compound(ctx, s, {
+              hi: "#8a7360",
+              mid: "#615347",
+              lo: "#241812",
+              edge: "rgba(12, 8, 6, 0.7)",
+              hex: 0.05
+            }, look);
+          }
+        },
+        {
+          name: "Horsefly",
+          draw(ctx, s, look) {
+            compound(ctx, s, {
+              hi: "#d0a060",
+              mid: "#6a9848",
+              lo: "#4a1840",
+              edge: "rgba(16, 8, 12, 0.5)",
+              hex: 0.048,
+              paint(c, ss) {
+                const stops = [
+                  [0, "#3b9851"],
+                  [0.17, "#983485"],
+                  [0.24, "#3b9851"],
+                  [0.4, "#983485"],
+                  [0.47, "#c48a32"],
+                  [0.55, "#983485"],
+                  [0.62, "#3b9851"],
+                  [0.78, "#983485"],
+                  [0.85, "#3b9851"]
+                ];
+                stops.forEach((stop, i) => {
+                  const y0 = stop[0] * ss;
+                  const y1 = (stops[i + 1] ? stops[i + 1][0] : 1) * ss;
+                  c.fillStyle = stop[1];
+                  c.fillRect(0, y0, ss, y1 - y0 + 1);
+                });
+              }
+            }, look);
+          }
+        },
+        {
+          name: "Housefly",
+          draw(ctx, s, look) {
+            compound(ctx, s, {
+              hi: "#e07a52",
+              mid: "#a43b2b",
+              lo: "#4a140e",
+              edge: "rgba(40, 8, 6, 0.55)",
+              hex: 0.052
+            }, look);
+          }
+        },
+        {
+          name: "Human",
+          blinks: true,
+          draw(ctx, s, look, blink) {
+            cameraEye(ctx, s, {
+              rx: 0.4,
+              ry: 0.22,
+              iris: 0.15,
+              sclera: "#f7f4ef",
+              lid: "#e2b09c",
+              fiber: "rgba(10, 90, 30, 0.45)",
+              blinks: true,
+              stops: [[0, "#7dff74"], [0.28, "#1ed43a"], [0.62, "#0c8a28"], [1, "#063814"]],
+              pupil: (c, ss) => roundPupil(c, ss, 0.055, 0.055),
+              tissue: (c, ss, cx, cy, R) => tissueSkin(c, ss, cx, cy, R, "#c48b78", "#f0cbbd", "rgba(140, 70, 55, 0.8)")
+            }, look, blink);
+          }
+        },
+        {
+          name: "Husky",
+          blinks: true,
+          draw(ctx, s, look, blink) {
+            cameraEye(ctx, s, {
+              rx: 0.4,
+              ry: 0.23,
+              iris: 0.16,
+              sclera: "#f4f7fb",
+              lid: "#c8c8cc",
+              fiber: "rgba(20, 60, 110, 0.4)",
+              blinks: true,
+              stops: [[0, "#e4f6ff"], [0.35, "#a4d6f9"], [0.68, "#4c94dc"], [1, "#16385c"]],
+              pupil: (c, ss) => roundPupil(c, ss, 0.055, 0.055),
+              tissue(c, ss, cx, cy, R) {
+                const g = c.createRadialGradient(cx, cy, R * 0.35, cx, cy, R);
+                g.addColorStop(0, "#2a2a30");
+                g.addColorStop(0.45, "#949498");
+                g.addColorStop(1, "#f2f2f4");
+                c.fillStyle = g;
+                c.fillRect(0, 0, ss, ss);
+              }
+            }, look, blink);
+          }
+        },
+        {
+          name: "Mantis Shrimp",
+          draw(ctx, s, look) {
+            compound(ctx, s, {
+              hi: "#aeb8b4",
+              mid: "#727675",
+              lo: "#2a2e2d",
+              edge: "rgba(8, 10, 10, 0.65)",
+              hex: 0.046,
+              pupilReach: 0.2,
+              paint(c, ss, cx, cy) {
+                c.fillStyle = "#8d9894";
+                c.fillRect(0, 0, ss, ss);
+                c.fillStyle = "#141616";
+                const band = ss / 9;
+                for (let i = 0; i < 9; i += 1) {
+                  c.fillRect(0, i * band, ss, Math.max(1.5, ss * 0.012));
+                }
+                c.fillRect(0, cy - ss * 0.035, ss, ss * 0.07);
+              }
+            }, look);
+          }
+        },
+        {
+          name: "Monarch",
+          draw(ctx, s, look) {
+            compound(ctx, s, {
+              hi: "#4a3a30",
+              mid: "#221816",
+              lo: "#0c0908",
+              edge: "rgba(210, 170, 120, 0.55)",
+              hex: 0.055
+            }, look);
+          }
+        },
+        {
+          name: "Octopus",
+          blinks: true,
+          draw(ctx, s, look, blink) {
+            cameraEye(ctx, s, {
+              rx: 0.4,
+              ry: 0.26,
+              iris: 0.22,
+              sclera: "#f8efd8",
+              lid: "#d46a4e",
+              fiber: "rgba(120, 70, 10, 0.35)",
+              blinks: true,
+              stops: [[0, "#f9e9ba"], [0.4, "#f1d380"], [0.72, "#c29e41"], [1, "#5c3c08"]],
+              pupil: (c, ss) => roundPupil(c, ss, 0.16, 0.045),
+              tissue(c, ss, cx, cy, R) {
+                tissueSkin(c, ss, cx, cy, R, "#a84832", "#ed9875", "rgba(80, 20, 16, 0.9)");
+                c.fillStyle = "#5c241c";
+                [[-0.22, -0.18], [0.26, -0.12], [-0.28, 0.16], [0.22, 0.22], [0.05, -0.3], [-0.08, 0.28]].forEach(([x, y]) => {
+                  c.beginPath();
+                  c.ellipse(cx + x * ss, cy + y * ss, ss * 0.03, ss * 0.02, 0.4, 0, Math.PI * 2);
+                  c.fill();
+                });
+              }
+            }, look, blink);
+          }
+        },
+        {
+          name: "Owl",
+          blinks: true,
+          draw(ctx, s, look, blink) {
+            cameraEye(ctx, s, {
+              rx: 0.42,
+              ry: 0.36,
+              iris: 0.3,
+              sclera: "#fff6df",
+              lid: "#8d7358",
+              fiber: "rgba(140, 80, 0, 0.4)",
+              blinks: true,
+              stops: [[0, "#ffed75"], [0.4, "#ffdc34"], [0.72, "#edb100"], [1, "#8a5400"]],
+              pupil: (c, ss) => roundPupil(c, ss, 0.11, 0.11),
+              tissue: (c, ss, cx, cy, R) => tissueFeathers(c, ss, cx, cy, R, "#615141", "#a48d6f", "#e6dcc7")
+            }, look, blink);
+          }
+        },
+        {
+          name: "Tree Frog",
+          blinks: true,
+          draw(ctx, s, look, blink) {
+            cameraEye(ctx, s, {
+              rx: 0.38,
+              ry: 0.32,
+              iris: 0.26,
+              sclera: "#ffe8dc",
+              lid: "#5eae48",
+              fiber: "rgba(120, 20, 8, 0.4)",
+              blinks: true,
+              stops: [[0, "#ff8a62"], [0.35, "#ff6f47"], [0.68, "#f3412b"], [1, "#8c1408"]],
+              pupil: (c, ss) => roundPupil(c, ss, 0.03, 0.14),
+              tissue(c, ss, cx, cy, R) {
+                const g = c.createRadialGradient(cx, cy - R * 0.2, R * 0.1, cx, cy, R);
+                g.addColorStop(0, "#9ed870");
+                g.addColorStop(1, "#2f7a24");
+                c.fillStyle = g;
+                c.fillRect(0, 0, ss, ss);
+                c.fillStyle = "rgba(237, 243, 202, 0.8)";
+                for (let i = 0; i < 16; i += 1) {
+                  const a = i * 1.3;
+                  const rr = R * (0.5 + (i % 4) * 0.1);
+                  c.beginPath();
+                  c.arc(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, ss * 0.02, 0, Math.PI * 2);
+                  c.fill();
+                }
+              }
+            }, look, blink);
+          }
+        },
+        {
+          name: "Shark",
+          blinks: true,
+          draw: drawShark
+        }
+      ];
+
       function trackGaze() {
-        const eyes = grid.children;
-        for (let i = 0; i < eyes.length; i += 1) {
-          const eye = eyes[i];
-          const iris = eye.querySelector(".iris");
-          if (!iris) continue;
-          const rect = eye.getBoundingClientRect();
+        const slots = grid.children;
+        for (let i = 0; i < slots.length; i += 1) {
+          const slot = slots[i];
+          const canvas = slot.querySelector("canvas");
+          const rect = canvas.getBoundingClientRect();
           let tx = 0;
           let ty = 0;
           if (pointer && rect.width > 0) {
             const dx = pointer.x - (rect.left + rect.width / 2);
             const dy = pointer.y - (rect.top + rect.height / 2);
-            const maxX = rect.width * 0.14;
-            const maxY = rect.height * 0.16;
-            const reach = Math.hypot(dx / maxX, dy / maxY);
+            const max = rect.width * 0.16;
+            const reach = Math.hypot(dx, dy) / max;
             const scale = reach > 1 ? 1 / reach : 1;
-            const irisSize = rect.width * 0.44;
-            tx = ((dx * scale) / irisSize) * 100;
-            ty = ((dy * scale) / irisSize) * 100;
+            tx = dx * scale * 0.12;
+            ty = dy * scale * 0.12;
           }
-          const look = eye._look || { x: 0, y: 0 };
+          const look = slot._look;
           const ease = pointer ? 0.28 : 0.1;
           look.x += (tx - look.x) * ease;
           look.y += (ty - look.y) * ease;
@@ -270,40 +1001,44 @@
             look.x = 0;
             look.y = 0;
           }
-          eye._look = look;
-          iris.style.setProperty("--gx", look.x.toFixed(2) + "%");
-          iris.style.setProperty("--gy", look.y.toFixed(2) + "%");
+          const species = SPECIES[i];
+          if (species.blinks && performance.now() > 4000) {
+            const period = 6400 + (i % 7) * 900;
+            const phase = (performance.now() + i * 530) % period;
+            const shut = phase < 180;
+            const target = shut ? 0.92 : 0;
+            slot._blink += (target - slot._blink) * (shut ? 0.45 : 0.22);
+          } else if (!species.blinks) {
+            slot._blink = 0;
+          }
+          paintSlot(slot, i);
         }
         requestAnimationFrame(trackGaze);
       }
 
-      function stopBlink(eye) {
-        window.clearTimeout(eye._blinkTimer);
+      function paintSlot(slot, index) {
+        const canvas = slot.querySelector("canvas");
+        const css = parseFloat(canvas.style.width) || canvas.clientWidth;
+        if (css < 8 || canvas.width < 2) return;
+        const ctx = canvas.getContext("2d");
+        const dpr = canvas.width / css;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        SPECIES[index].draw(ctx, css, slot._look, slot._blink);
       }
 
-      function startBlink(eye, index) {
-        const lid = eye.querySelector(".lid");
-        const period = 6000 + (index % 9) * 750;
-        const shutFor = 280;
-        const shut = () => {
-          if (!eye.isConnected) return;
-          lid.style.transform = "scaleY(1)";
-          eye._blinkTimer = window.setTimeout(() => {
-            if (!eye.isConnected) return;
-            lid.style.transform = "scaleY(0)";
-            eye._blinkTimer = window.setTimeout(shut, period - shutFor);
-          }, shutFor);
-        };
-        eye._blinkTimer = window.setTimeout(shut, (index * 910) % period);
-      }
-
-      function eyeMarkup(index) {
-        const color = IRISES[index % IRISES.length];
-        return (
-          '<div class="eye" style="--iris:' +
-          color +
-          '"><span class="iris"><span class="pupil"></span><span class="glint"></span></span><span class="lid"></span></div>'
-        );
+      function makeSlot(index) {
+        const species = SPECIES[index];
+        const slot = document.createElement("figure");
+        slot.className = "slot";
+        const canvas = document.createElement("canvas");
+        canvas.className = "eye";
+        canvas.setAttribute("aria-hidden", "true");
+        const caption = document.createElement("figcaption");
+        caption.textContent = species.name;
+        slot.append(canvas, caption);
+        slot._look = { x: 0, y: 0 };
+        slot._blink = 0;
+        return slot;
       }
 
       function fit() {
@@ -315,25 +1050,36 @@
         const availH = field.clientHeight - padY;
         if (count < 1 || availW < 24 || availH < 24) return;
 
-        const gap = Math.max(6, Math.min(16, availW * 0.018));
-        const ratio = 0.72;
+        const gap = Math.max(8, Math.min(18, availW * 0.016));
+        const labelH = Math.max(26, Math.min(40, availH * 0.055));
         let bestCols = 1;
         let bestSize = 0;
         for (let cols = 1; cols <= count; cols += 1) {
           const rows = Math.ceil(count / cols);
           const width = (availW - gap * (cols - 1)) / cols;
-          const height = (availH - gap * (rows - 1)) / rows;
-          const size = Math.min(width, height / ratio);
+          const height = (availH - gap * (rows - 1)) / rows - labelH;
+          const size = Math.min(width, height);
           if (size > bestSize) {
             bestSize = size;
             bestCols = cols;
           }
         }
-
-        const size = Math.max(12, Math.min(Math.floor(bestSize), 220));
+        const size = Math.max(28, Math.floor(bestSize));
         grid.style.setProperty("--cols", String(bestCols));
         grid.style.setProperty("--eye", size + "px");
         grid.style.setProperty("--gap", gap.toFixed(2) + "px");
+        grid.style.setProperty("--label", labelH.toFixed(1) + "px");
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const px = Math.max(32, Math.round(size * dpr));
+        for (let i = 0; i < grid.children.length; i += 1) {
+          const canvas = grid.children[i].querySelector("canvas");
+          canvas.style.width = size + "px";
+          canvas.style.height = size + "px";
+          if (canvas.width !== px) {
+            canvas.width = px;
+            canvas.height = px;
+          }
+        }
       }
 
       function render(value) {
@@ -341,18 +1087,8 @@
         input.value = String(count);
         input.setAttribute("aria-valuenow", String(count));
         output.textContent = String(count);
-        const shown = grid.children.length;
-        if (shown < count) {
-          const markup = [];
-          for (let index = shown; index < count; index += 1) markup.push(eyeMarkup(index));
-          grid.insertAdjacentHTML("beforeend", markup.join(""));
-          for (let index = shown; index < count; index += 1) startBlink(grid.children[index], index);
-        } else {
-          while (grid.children.length > count) {
-            stopBlink(grid.lastElementChild);
-            grid.lastElementChild.remove();
-          }
-        }
+        while (grid.children.length < count) grid.append(makeSlot(grid.children.length));
+        while (grid.children.length > count) grid.lastElementChild.remove();
         const span = MAX - MIN;
         const filled = ((count - MIN) / span) * 100;
         input.style.background =
