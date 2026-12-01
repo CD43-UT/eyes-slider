@@ -191,6 +191,7 @@
       const field = document.getElementById("field");
       const eyes = document.getElementById("eyes");
 
+      const LOOK_FOLLOW = 0.12;
       const gaze = Array.from({ length: MAX }, () => ({ x: 0, z: 0 }));
       const sheets = EYES.map(([src]) => {
         const image = new Image();
@@ -198,7 +199,6 @@
         return image;
       });
       let pointer = null;
-      let lastNow = 0;
 
       function speciesIndex(_count, slot) {
         return slot % EYES.length;
@@ -484,12 +484,12 @@
       }
 
       function blinkAmount(now, slot) {
-        const period = 3000 + (slot % 7) * 340;
-        const phase = (now + slot * 470) % period;
-        const closeMs = 460;
-        const holdMs = 160;
-        const openMs = 540;
+        const closeMs = 240 + (slot % 5) * 8;
+        const openMs = closeMs + 70 + (slot % 4) * 10;
+        const holdMs = 30 + (slot % 3) * 8;
         const spanMs = closeMs + holdMs + openMs;
+        const period = 2600 + (slot % 9) * 370;
+        const phase = (now + slot * 680) % period;
         if (phase < period - spanMs) return 0;
         const t = phase - (period - spanMs);
         if (t < closeMs) return smoothstep(t / closeMs);
@@ -546,9 +546,6 @@
       }
 
       function tick(now) {
-        const dt = lastNow ? Math.min(0.05, (now - lastNow) / 1000) : 0.016;
-        lastNow = now;
-        const follow = 1 - Math.exp(-dt * 7.5);
         const sprites = eyes.querySelectorAll(".sprite");
         sprites.forEach((el) => {
           const slot = Number(el.dataset.slot);
@@ -563,8 +560,8 @@
             targetZ = Math.max(-16, Math.min(16, (-dy / reach) * 16));
           }
           const state = gaze[slot];
-          state.x += (targetX - state.x) * follow;
-          state.z += (targetZ - state.z) * follow;
+          state.x += (targetX - state.x) * LOOK_FOLLOW;
+          state.z += (targetZ - state.z) * LOOK_FOLLOW;
           const blink = blinkAmount(now, slot);
           paint(el, sheets[Number(el.dataset.speciesIndex)], state.x, state.z, blink);
           el.dataset.lookX = state.x.toFixed(2);
