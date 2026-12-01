@@ -168,20 +168,20 @@
     </main>
     <script>
       const EYES = [
-        ["eyes/bird.png?v=scatter", "Bird"],
-        ["eyes/cat.png?v=scatter", "Cat"],
-        ["eyes/goat.png?v=scatter", "Goat"],
-        ["eyes/human.png?v=scatter", "Human"],
-        ["eyes/husky.png?v=scatter", "Husky"],
-        ["eyes/octopus.png?v=scatter", "Octopus"],
-        ["eyes/owl.png?v=scatter", "Owl"],
-        ["eyes/tree-frog.png?v=scatter", "Tree Frog"],
-        ["eyes/shark.png?v=scatter", "Shark"],
+        ["eyes/bird.png?v=single", "Bird"],
+        ["eyes/cat.png?v=single", "Cat"],
+        ["eyes/goat.png?v=single", "Goat"],
+        ["eyes/human.png?v=single", "Human"],
+        ["eyes/husky.png?v=single", "Husky"],
+        ["eyes/octopus.png?v=single", "Octopus"],
+        ["eyes/owl.png?v=single", "Owl"],
+        ["eyes/tree-frog.png?v=single", "Tree Frog"],
+        ["eyes/shark.png?v=single", "Shark"],
       ];
 
-      const LOOK_X = [-24, -12, 0, 12, 24];
-      const LOOK_Z = [-16, 0, 16];
-      const BLINK_KEYS = [0, 0.42, 1];
+      const LOOK_X = [-24, -18, -12, -6, 0, 6, 12, 18, 24];
+      const LOOK_Z = [-16, -8, 0, 8, 16];
+      const BLINK_KEYS = [0, 0.2, 0.4, 0.6, 0.8, 1];
       const MIN = 1;
       const MAX = 100;
       const EYE_SIZE = 200;
@@ -465,17 +465,17 @@
         place();
       }
 
-      function spanOf(value, stops) {
-        const last = stops.length - 1;
-        if (value <= stops[0]) return { i0: 0, i1: 0, t: 0 };
-        if (value >= stops[last]) return { i0: last, i1: last, t: 0 };
-        for (let index = 0; index < last; index += 1) {
-          if (value <= stops[index + 1]) {
-            const width = stops[index + 1] - stops[index];
-            return { i0: index, i1: index + 1, t: (value - stops[index]) / width };
+      function nearestIndex(value, stops) {
+        let best = 0;
+        let bestDist = Math.abs(stops[0] - value);
+        for (let index = 1; index < stops.length; index += 1) {
+          const dist = Math.abs(stops[index] - value);
+          if (dist < bestDist) {
+            best = index;
+            bestDist = dist;
           }
         }
-        return { i0: last, i1: last, t: 0 };
+        return best;
       }
 
       function smoothstep(unitValue) {
@@ -508,41 +508,14 @@
         }
         const ctx = canvas.getContext("2d");
         const cell = image.naturalWidth / LOOK_X.length;
-        const xs = spanOf(lookX, LOOK_X);
-        const zs = spanOf(lookZ, LOOK_Z);
-        const bs = spanOf(blink, BLINK_KEYS);
-        const parts = [];
-        [
-          [bs.i0, 1 - bs.t],
-          [bs.i1, bs.t],
-        ].forEach(([bi, bw]) => {
-          if (bw <= 0.001) return;
-          [
-            [zs.i0, 1 - zs.t],
-            [zs.i1, zs.t],
-          ].forEach(([zi, zw]) => {
-            if (zw <= 0.001) return;
-            [
-              [xs.i0, 1 - xs.t],
-              [xs.i1, xs.t],
-            ].forEach(([xi, xw]) => {
-              const weight = bw * zw * xw;
-              if (weight <= 0.001) return;
-              parts.push({ col: xi, row: bi * LOOK_Z.length + zi, weight });
-            });
-          });
-        });
-
+        const col = nearestIndex(lookX, LOOK_X);
+        const row = nearestIndex(blink, BLINK_KEYS) * LOOK_Z.length + nearestIndex(lookZ, LOOK_Z);
         ctx.clearRect(0, 0, px, px);
-        ctx.globalCompositeOperation = "lighter";
+        ctx.globalCompositeOperation = "source-over";
+        ctx.globalAlpha = 1;
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = "high";
-        parts.forEach((part) => {
-          ctx.globalAlpha = part.weight;
-          ctx.drawImage(image, part.col * cell, part.row * cell, cell, cell, 0, 0, px, px);
-        });
-        ctx.globalAlpha = 1;
-        ctx.globalCompositeOperation = "source-over";
+        ctx.drawImage(image, col * cell, row * cell, cell, cell, 0, 0, px, px);
       }
 
       function tick(now) {
