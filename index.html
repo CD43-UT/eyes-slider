@@ -221,191 +221,77 @@
         const top = view.top - bleed;
         const right = view.right - size + bleed;
         const bottom = view.bottom - size + bleed;
-        const freeW = Math.max(1, right - left);
-        const freeH = Math.max(1, bottom - top);
+        const spanW = Math.max(1, right - left);
+        const spanH = Math.max(1, bottom - top);
+        let cols = Math.max(1, Math.round(Math.sqrt(count * (spanW / spanH))));
+        let rows = Math.max(1, Math.ceil(count / cols));
+        while ((cols - 1) * rows >= count && cols > 1) cols -= 1;
+        while (cols * (rows - 1) >= count && rows > 1) rows -= 1;
 
-        function clamp(point) {
+        const cells = [];
+        for (let r = 0; r < rows; r += 1) {
+          for (let c = 0; c < cols; c += 1) cells.push({ c, r });
+        }
+        const center = {
+          c: Math.floor((cols - 1) / 2),
+          r: Math.floor((rows - 1) / 2),
+        };
+        const priority = cells.filter(
+          (cell) =>
+            (cell.c === center.c && cell.r === center.r) ||
+            (cell.c === 0 && cell.r === 0) ||
+            (cell.c === cols - 1 && cell.r === 0) ||
+            (cell.c === 0 && cell.r === rows - 1) ||
+            (cell.c === cols - 1 && cell.r === rows - 1) ||
+            (cell.c === 0 && cell.r === center.r) ||
+            (cell.c === cols - 1 && cell.r === center.r) ||
+            (cell.r === 0 && cell.c === center.c) ||
+            (cell.r === rows - 1 && cell.c === center.c)
+        );
+        const rest = cells.filter((cell) => !priority.includes(cell));
+        for (let i = rest.length - 1; i > 0; i -= 1) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const swap = rest[i];
+          rest[i] = rest[j];
+          rest[j] = swap;
+        }
+        const chosen = priority.concat(rest).slice(0, count);
+        while (chosen.length < count) {
+          chosen.push(cells[Math.floor(Math.random() * cells.length)]);
+        }
+
+        const cellW = spanW / cols;
+        const cellH = spanH / rows;
+        const points = chosen.map((cell) => {
+          let u = Math.random();
+          let v = Math.random();
+          if (cols > 1 && cell.c === 0) u = Math.random() * Math.min(1, bleed / cellW);
+          else if (cols > 1 && cell.c === cols - 1) u = 1 - Math.random() * Math.min(1, bleed / cellW);
+          if (rows > 1 && cell.r === 0) v = Math.random() * Math.min(1, bleed / cellH);
+          else if (rows > 1 && cell.r === rows - 1) v = 1 - Math.random() * Math.min(1, bleed / cellH);
+          const point = {
+            x: left + (cell.c + u) * cellW,
+            y: top + (cell.r + v) * cellH,
+          };
           point.x = Math.max(left, Math.min(right, point.x));
           point.y = Math.max(top, Math.min(bottom, point.y));
-        }
-
-        function inside(x, y) {
-          return x >= left && y >= top && x <= right && y <= bottom && !blocksBar(x, y, size, bar);
-        }
-
-        function sample(minDist) {
-          const minDist2 = minDist * minDist;
-          const points = [];
-          const attempts = count > 40 ? 80 : 200;
-          for (let i = 0; i < count; i += 1) {
-            let chosen = null;
-            for (let attempt = 0; attempt < attempts; attempt += 1) {
-              const x = left + Math.random() * freeW;
-              const y = top + Math.random() * freeH;
-              if (!inside(x, y)) continue;
-              let clear = true;
-              for (let j = 0; j < points.length; j += 1) {
-                const dx = points[j].x - x;
-                const dy = points[j].y - y;
-                if (dx * dx + dy * dy < minDist2) {
-                  clear = false;
-                  break;
-                }
-              }
-              if (clear) {
-                chosen = { x, y };
-                break;
-              }
-            }
-            if (!chosen) return null;
-            points.push(chosen);
-          }
-          return points;
-        }
-
-        let lo = 0;
-        let hi = Math.min(freeW, freeH, size);
-        let best = sample(0);
-        if (!best) {
-          best = [];
-          for (let i = 0; i < count; i += 1) {
-            const point = { x: left + Math.random() * freeW, y: top + Math.random() * freeH };
-            clamp(point);
-            best.push(point);
-          }
-        }
-        for (let step = 0; step < 7; step += 1) {
-          const mid = (lo + hi) / 2;
-          const placed = sample(mid);
-          if (placed) {
-            best = placed;
-            lo = mid;
-          } else {
-            hi = mid;
-          }
-        }
-
-        const ideal = Math.sqrt((freeW * freeH) / Math.max(1, count));
-        const target = Math.min(size * 0.98, Math.max(lo, ideal * 0.9));
-        for (let iter = 0; iter < 28; iter += 1) {
-          for (let i = 0; i < best.length; i += 1) {
-            let fx = 0;
-            let fy = 0;
-            for (let j = 0; j < best.length; j += 1) {
-              if (i === j) continue;
-              let dx = best[i].x - best[j].x;
-              let dy = best[i].y - best[j].y;
-              let dist2 = dx * dx + dy * dy;
-              if (dist2 < 1) {
-                const angle = Math.random() * Math.PI * 2;
-                dx = Math.cos(angle);
-                dy = Math.sin(angle);
-                dist2 = 1;
-              }
-              const dist = Math.sqrt(dist2);
-              if (dist < target) {
-                const push = ((target - dist) / dist) * 0.28;
-                fx += dx * push;
-                fy += dy * push;
-              }
-            }
-            best[i].x += fx;
-            best[i].y += fy;
-            clamp(best[i]);
-            if (blocksBar(best[i].x, best[i].y, size, bar)) {
-              best[i].y = Math.min(bottom, Math.max(top, bar.bottom + 4));
+          if (blocksBar(point.x, point.y, size, bar)) {
+            const shift = point.x + size / 2 < (bar.left + bar.right) / 2 ? bar.left - size - 4 : bar.right + 4;
+            point.x = Math.max(left, Math.min(right, shift));
+            if (blocksBar(point.x, point.y, size, bar)) {
+              point.y = Math.min(bottom, Math.max(top, bar.bottom + 4));
             }
           }
-        }
+          return point;
+        });
 
-        hangHalfOff(best, view, size, bar, bleed);
-        return { size, points: best };
-      }
-
-      function hangHalfOff(points, view, size, bar, bleed) {
-        const deepest = points.reduce((maxCut, point) => Math.max(maxCut, edgeCut(point, view, size)), 0);
-        if (deepest >= 85) return;
-        const goal = Math.min(3, points.length);
-        const sides = ["left", "right", "top", "bottom"];
-        for (let i = sides.length - 1; i > 0; i -= 1) {
+        for (let i = points.length - 1; i > 0; i -= 1) {
           const j = Math.floor(Math.random() * (i + 1));
-          const swap = sides[i];
-          sides[i] = sides[j];
-          sides[j] = swap;
+          const swap = points[i];
+          points[i] = points[j];
+          points[j] = swap;
         }
-        const used = new Set();
-        let hung = 0;
-        for (let s = 0; s < sides.length && hung < goal; s += 1) {
-          const side = sides[s];
-          let pick = -1;
-          let nearest = Infinity;
-          for (let i = 0; i < points.length; i += 1) {
-            if (used.has(i)) continue;
-            const point = points[i];
-            const dist =
-              side === "left"
-                ? point.x - view.left
-                : side === "right"
-                  ? view.right - (point.x + size)
-                  : side === "top"
-                    ? point.y - view.top
-                    : view.bottom - (point.y + size);
-            if (dist < nearest) {
-              nearest = dist;
-              pick = i;
-            }
-          }
-          if (pick < 0) continue;
-          const point = points[pick];
-          const saved = { x: point.x, y: point.y };
-          let accepted = false;
-          for (let attempt = 0; attempt < 16; attempt += 1) {
-            const cut = 88 + Math.random() * (bleed - 88);
-            if (side === "left") point.x = view.left - cut;
-            else if (side === "right") point.x = view.right - size + cut;
-            else if (side === "top") point.y = view.top - cut;
-            else point.y = view.bottom - size + cut;
-            if (side === "left" || side === "right") {
-              point.y = view.top - bleed + Math.random() * (view.bottom - view.top - size + bleed * 2);
-            } else {
-              point.x = view.left - bleed + Math.random() * (view.right - view.left - size + bleed * 2);
-            }
-            point.x = Math.max(view.left - bleed, Math.min(view.right - size + bleed, point.x));
-            point.y = Math.max(view.top - bleed, Math.min(view.bottom - size + bleed, point.y));
-            if (blocksBar(point.x, point.y, size, bar)) continue;
-            let crowded = false;
-            for (let j = 0; j < points.length; j += 1) {
-              if (j === pick) continue;
-              const dx = point.x - points[j].x;
-              const dy = point.y - points[j].y;
-              if (dx * dx + dy * dy < size * size * 0.36) {
-                crowded = true;
-                break;
-              }
-            }
-            if (!crowded) {
-              accepted = true;
-              break;
-            }
-          }
-          if (!accepted) {
-            point.x = saved.x;
-            point.y = saved.y;
-            continue;
-          }
-          used.add(pick);
-          hung += 1;
-        }
-      }
-
-      function edgeCut(point, view, size) {
-        return Math.max(
-          view.left - point.x,
-          view.top - point.y,
-          point.x + size - view.right,
-          point.y + size - view.bottom,
-          0
-        );
+        return { size, points };
       }
 
       function place() {
@@ -509,14 +395,18 @@
         }
         const ctx = canvas.getContext("2d");
         const cell = image.naturalWidth / LOOK_X.length;
-        const col = nearestIndex(lookX, LOOK_X);
-        const row = nearestIndex(blink, BLINK_KEYS) * LOOK_Z.length + nearestIndex(lookZ, LOOK_Z);
+        const col = nearestIndex(-lookX, LOOK_X);
+        const row = nearestIndex(blink, BLINK_KEYS) * LOOK_Z.length + nearestIndex(-lookZ, LOOK_Z);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, px, px);
         ctx.globalCompositeOperation = "source-over";
         ctx.globalAlpha = 1;
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = "high";
+        ctx.translate(px, px);
+        ctx.rotate(Math.PI);
         ctx.drawImage(image, col * cell, row * cell, cell, cell, 0, 0, px, px);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
       }
 
       function tick(now) {
