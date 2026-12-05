@@ -130,6 +130,36 @@
         display: block;
       }
 
+      .note {
+        position: absolute;
+        z-index: 3;
+        top: 0.4rem;
+        left: 50%;
+        transform: translateX(-50%);
+        margin: 0;
+        padding: 0.22rem 0.62rem;
+        border: 0;
+        border-radius: 999px;
+        background: rgba(16, 10, 24, 0.34);
+        color: rgba(236, 228, 216, 0.72);
+        font: inherit;
+        font-size: 0.68rem;
+        font-weight: 500;
+        letter-spacing: 0.03em;
+        line-height: 1.2;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+
+      .note:focus-visible {
+        outline: 1px solid rgba(236, 228, 216, 0.45);
+        outline-offset: 3px;
+      }
+
+      .note[hidden] {
+        display: none;
+      }
+
       @media (max-width: 520px) {
         .bar {
           margin-top: 0.32rem;
@@ -145,6 +175,11 @@
 
         #eyes {
           inset: 0.25rem 0.35rem 0.4rem;
+        }
+
+        .note {
+          top: 0.28rem;
+          font-size: 0.64rem;
         }
       }
     </style>
@@ -165,6 +200,7 @@
       <output id="eye-count-value" for="eye-count">9</output>
     </header>
     <main id="field">
+      <button type="button" id="note" class="note">Use the arrow keys</button>
       <ul id="eyes"></ul>
     </main>
     <script>
@@ -444,6 +480,33 @@
         pointer = { x: event.clientX, y: event.clientY };
       });
 
+      const note = document.getElementById("note");
+
+      function dismissNote() {
+        note.hidden = true;
+      }
+
+      function stepCount(delta) {
+        const current = Math.round(Number(input.value)) || MIN;
+        const next = Math.max(MIN, Math.min(MAX, current + delta));
+        if (next === current) return;
+        render(next);
+      }
+
+      window.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          dismissNote();
+          return;
+        }
+        const up = event.key === "ArrowRight" || event.key === "ArrowUp";
+        const down = event.key === "ArrowLeft" || event.key === "ArrowDown";
+        if (!up && !down) return;
+        event.preventDefault();
+        dismissNote();
+        stepCount(up ? 1 : -1);
+      });
+
+      window.addEventListener("click", dismissNote);
       input.addEventListener("input", () => render(input.value));
       new ResizeObserver(place).observe(eyes);
       render(input.value);
