@@ -169,15 +169,15 @@
     </main>
     <script>
       const EYES = [
-        ["eyes/bird.png?v=sharp", "Bird"],
-        ["eyes/cat.png?v=sharp", "Cat"],
-        ["eyes/goat.png?v=sharp", "Goat"],
-        ["eyes/human.png?v=sharp", "Human"],
-        ["eyes/husky.png?v=sharp", "Husky"],
-        ["eyes/octopus.png?v=sharp", "Octopus"],
-        ["eyes/owl.png?v=sharp", "Owl"],
-        ["eyes/tree-frog.png?v=sharp", "Tree Frog"],
-        ["eyes/shark.png?v=sharp", "Shark"],
+        ["eyes/bird.png?v=front", "Bird"],
+        ["eyes/cat.png?v=front", "Cat"],
+        ["eyes/goat.png?v=front", "Goat"],
+        ["eyes/human.png?v=front", "Human"],
+        ["eyes/husky.png?v=front", "Husky"],
+        ["eyes/octopus.png?v=front", "Octopus"],
+        ["eyes/owl.png?v=front", "Owl"],
+        ["eyes/tree-frog.png?v=front", "Tree Frog"],
+        ["eyes/shark.png?v=noring", "Shark"],
       ];
 
       const LOOK_X = [-24, -18, -12, -6, 0, 6, 12, 18, 24];
@@ -192,6 +192,7 @@
       const field = document.getElementById("field");
       const eyes = document.getElementById("eyes");
 
+      const LOOK_FOLLOW = 0.12;
       const gaze = Array.from({ length: MAX }, () => ({ x: 0, z: 0 }));
       const sheets = EYES.map(([src]) => {
         const image = new Image();
@@ -214,84 +215,94 @@
         const spanX = Math.max(1, right - left);
         const spanY = Math.max(1, bottom - top);
         const align = 18;
-        // The largest eyes fill about three quarters of the canvas. This
-        // keeps a pair from covering more than about a quarter of one eye.
-        const minSep = size * 0.55;
+        const near = size * 0.7;
 
-        function sample() {
-          return {
-            x: left + Math.random() * spanX,
-            y: top + Math.random() * spanY,
-          };
+        function sharesLine(points, x, y, ignore) {
+          for (let i = 0; i < points.length; i += 1) {
+            if (i === ignore) continue;
+            const dx = Math.abs(points[i].x - x);
+            const dy = Math.abs(points[i].y - y);
+            if (dx < near && dy < near) continue;
+            if (dx < align || dy < align) return true;
+          }
+          return false;
         }
 
-        function clampPoint(point) {
+        function clamp(point) {
           point.x = Math.max(left, Math.min(right, point.x));
           point.y = Math.max(top, Math.min(bottom, point.y));
         }
 
-        function relax(points, gap, times, strength) {
-          for (let iter = 0; iter < times; iter += 1) {
-            const shift = Array.from({ length: count }, () => ({ x: 0, y: 0 }));
-            for (let i = 0; i < count; i += 1) {
-              for (let j = i + 1; j < count; j += 1) {
-                const dx = points[j].x - points[i].x;
-                const dy = points[j].y - points[i].y;
-                const dist = Math.hypot(dx, dy) || 0.01;
-                if (dist >= gap) continue;
-                const push = ((gap - dist) / dist) * strength;
-                const sx = dx * push;
-                const sy = dy * push;
-                shift[i].x -= sx;
-                shift[i].y -= sy;
-                shift[j].x += sx;
-                shift[j].y += sy;
-              }
-            }
-            for (let i = 0; i < count; i += 1) {
-              points[i].x += shift[i].x;
-              points[i].y += shift[i].y;
-              clampPoint(points[i]);
-            }
+        function sample(points) {
+          for (let attempt = 0; attempt < 48; attempt += 1) {
+            const point = {
+              x: left + Math.random() * spanX,
+              y: top + Math.random() * spanY,
+            };
+            if (!sharesLine(points, point.x, point.y, -1)) return point;
           }
+          const point = {
+            x: left + Math.random() * spanX,
+            y: top + Math.random() * spanY,
+          };
+          for (let nudge = 0; nudge < 10 && sharesLine(points, point.x, point.y, -1); nudge += 1) {
+            point.x += (Math.random() - 0.5) * 90;
+            point.y += (Math.random() - 0.5) * 90;
+            clamp(point);
+          }
+          return point;
         }
 
-        const points = Array.from({ length: count }, sample);
-        const spread = Math.min(size * 1.55, Math.sqrt((spanX * spanY) / count) * 0.96);
-        relax(points, spread, 32, 0.5);
-        const wobble = spread > size * 1.1 ? spread * 0.2 : 28;
-        for (let i = 0; i < count; i += 1) {
-          points[i].x += (Math.random() - 0.5) * wobble * 2;
-          points[i].y += (Math.random() - 0.5) * wobble * 2;
-          clampPoint(points[i]);
+        const points = [];
+        for (let i = 0; i < count; i += 1) points.push(sample(points));
+
+        function reaches(side) {
+          return points.some((point) => {
+            if (side === "left") return point.x < view.left;
+            if (side === "right") return point.x + size > view.right;
+            if (side === "top") return point.y < view.top;
+            return point.y + size > view.bottom;
+          });
         }
-        relax(points, minSep, 12, 0.65);
-        for (let i = 0; i < count; i += 1) {
-          let nudgeX = 0;
-          let nudgeY = 0;
-          for (let j = 0; j < count; j += 1) {
-            if (i === j) continue;
-            const dx = points[i].x - points[j].x;
-            const dy = points[i].y - points[j].y;
-            if (Math.abs(dx) > size * 0.8 && Math.abs(dy) < align) nudgeY += dy === 0 ? (i % 2 ? 1 : -1) : Math.sign(dy);
-            else if (Math.abs(dy) > size * 0.8 && Math.abs(dx) < align) nudgeX += dx === 0 ? (i % 2 ? 1 : -1) : Math.sign(dx);
+
+        function pull(side) {
+          let pick = 0;
+          let nearest = Infinity;
+          for (let i = 0; i < points.length; i += 1) {
+            const point = points[i];
+            const dist =
+              side === "left"
+                ? point.x - left
+                : side === "right"
+                  ? right - point.x
+                  : side === "top"
+                    ? point.y - top
+                    : bottom - point.y;
+            if (dist < nearest) {
+              nearest = dist;
+              pick = i;
+            }
           }
-          if (nudgeX === 0 && nudgeY === 0) continue;
-          const next = {
-            x: points[i].x + Math.sign(nudgeX) * (align + 6),
-            y: points[i].y + Math.sign(nudgeY) * (align + 6),
-          };
-          clampPoint(next);
-          let clear = true;
-          for (let j = 0; j < count; j += 1) {
-            if (i === j) continue;
-            if (Math.hypot(next.x - points[j].x, next.y - points[j].y) < minSep * 0.94) clear = false;
+          const point = points[pick];
+          const saved = { x: point.x, y: point.y };
+          for (let attempt = 0; attempt < 28; attempt += 1) {
+            const cut = 12 + Math.random() * (bleed - 12);
+            if (side === "left") point.x = view.left - cut;
+            else if (side === "right") point.x = view.right - size + cut;
+            else if (side === "top") point.y = view.top - cut;
+            else point.y = view.bottom - size + cut;
+            if (side === "left" || side === "right") point.y = top + Math.random() * spanY;
+            else point.x = left + Math.random() * spanX;
+            clamp(point);
+            if (!sharesLine(points, point.x, point.y, pick)) return;
           }
-          if (clear) {
-            points[i].x = next.x;
-            points[i].y = next.y;
-          }
+          point.x = saved.x;
+          point.y = saved.y;
         }
+
+        ["left", "right", "top", "bottom"].forEach((side) => {
+          if (!reaches(side)) pull(side);
+        });
         return { size, points };
       }
 
@@ -424,8 +435,8 @@
             targetZ = Math.max(-16, Math.min(16, (-dy / reach) * 16));
           }
           const state = gaze[slot];
-          state.x = targetX;
-          state.z = targetZ;
+          state.x += (targetX - state.x) * LOOK_FOLLOW;
+          state.z += (targetZ - state.z) * LOOK_FOLLOW;
           const blink = blinkAmount(now, slot);
           paint(el, sheets[Number(el.dataset.speciesIndex)], state.x, state.z, blink);
           el.dataset.lookX = state.x.toFixed(2);
