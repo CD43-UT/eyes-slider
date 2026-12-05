@@ -193,6 +193,7 @@
       const eyes = document.getElementById("eyes");
 
       const LOOK_FOLLOW = 0.12;
+      const COUNT_SHIFT_MS = 400;
       const gaze = Array.from({ length: MAX }, () => ({ x: 0, z: 0 }));
       const sheets = EYES.map(([src]) => {
         const image = new Image();
@@ -306,41 +307,123 @@
         return { size, points };
       }
 
+      const motion = new Map();
+      let introduced = false;
+      let shownCount = -1;
+      let placedW = 0;
+      let placedH = 0;
+
+      function activeItems() {
+        return [...eyes.children].filter((item) => !item.dataset.leaving);
+      }
+
+      function snap(item, x, y, opacity) {
+        motion.set(item, {
+          x: x,
+          y: y,
+          opacity: opacity,
+          fromX: x,
+          fromY: y,
+          fromOpacity: opacity,
+          toX: x,
+          toY: y,
+          toOpacity: opacity,
+          start: null,
+        });
+        item.style.left = x.toFixed(1) + "px";
+        item.style.top = y.toFixed(1) + "px";
+        item.style.opacity = String(opacity);
+      }
+
+      function seek(item, x, y, opacity, now) {
+        const state = motion.get(item);
+        if (!state) {
+          snap(item, x, y, opacity);
+          return;
+        }
+        state.fromX = state.x;
+        state.fromY = state.y;
+        state.fromOpacity = state.opacity;
+        state.toX = x;
+        state.toY = y;
+        state.toOpacity = opacity;
+        state.start = now;
+      }
+
+      function shiftFromCenter(x, y, box, size, distance) {
+        const ox = x + size / 2 - box.width / 2;
+        const oy = y + size / 2 - box.height / 2;
+        const len = Math.hypot(ox, oy) || 1;
+        return {
+          x: x + (ox / len) * distance,
+          y: y + (oy / len) * distance,
+        };
+      }
+
+      function stepMotion(now) {
+        for (const [item, state] of motion) {
+          if (state.start != null) {
+            const t = Math.min(1, (now - state.start) / COUNT_SHIFT_MS);
+            const eased = smoothstep(t);
+            state.x = state.fromX + (state.toX - state.fromX) * eased;
+            state.y = state.fromY + (state.toY - state.fromY) * eased;
+            state.opacity = state.fromOpacity + (state.toOpacity - state.fromOpacity) * eased;
+            if (t >= 1) state.start = null;
+          }
+          item.style.left = state.x.toFixed(1) + "px";
+          item.style.top = state.y.toFixed(1) + "px";
+          item.style.opacity = String(state.opacity);
+        }
+        for (const [item, state] of [...motion]) {
+          if (item.dataset.leaving && state.start == null) {
+            item.remove();
+            motion.delete(item);
+          }
+        }
+      }
+
+      function createEye(slot) {
+        const index = speciesIndex(shownCount, slot);
+        const name = EYES[index][1];
+        const item = document.createElement("li");
+        item.className = "eye";
+        const canvas = document.createElement("canvas");
+        canvas.className = "sprite";
+        canvas.setAttribute("role", "img");
+        canvas.setAttribute("aria-label", name);
+        canvas.dataset.species = name;
+        canvas.dataset.speciesIndex = String(index);
+        canvas.dataset.slot = String(slot);
+        canvas.width = 160;
+        canvas.height = 160;
+        item.appendChild(canvas);
+        return item;
+      }
+
       function place() {
+        if (window.innerWidth === placedW && window.innerHeight === placedH) return;
+        placedW = window.innerWidth;
+        placedH = window.innerHeight;
+        const active = activeItems();
         const box = eyes.getBoundingClientRect();
-        const count = eyes.children.length;
-        if (count < 1 || box.width < 20 || box.height < 20) return;
+        if (active.length < 1 || box.width < 20 || box.height < 20) return;
         const view = {
           left: 0,
           top: 0,
           right: window.innerWidth,
           bottom: window.innerHeight,
         };
-        const { size, points } = layoutEyes(count, view);
-        for (let i = 0; i < count; i += 1) {
-          const item = eyes.children[i];
+        const { size, points } = layoutEyes(active.length, view);
+        const now = performance.now();
+        for (let i = 0; i < active.length; i += 1) {
+          const item = active[i];
           item.style.width = size + "px";
           item.style.height = size + "px";
-          item.style.left = (points[i].x - box.left).toFixed(1) + "px";
-          item.style.top = (points[i].y - box.top).toFixed(1) + "px";
+          const x = points[i].x - box.left;
+          const y = points[i].y - box.top;
+          if (introduced) seek(item, x, y, 1, now);
+          else snap(item, x, y, 1);
         }
-      }
-
-      function eyeMarkup(slot, count) {
-        const index = speciesIndex(count, slot);
-        const name = EYES[index][1];
-        return (
-          '<li class="eye">' +
-          '<canvas class="sprite" role="img" aria-label="' +
-          name +
-          '" data-species="' +
-          name +
-          '" data-species-index="' +
-          index +
-          '" data-slot="' +
-          slot +
-          '" width="160" height="160"></canvas></li>'
-        );
       }
 
       function render(value) {
@@ -349,18 +432,69 @@
         input.setAttribute("aria-valuenow", String(count));
         input.max = String(MAX);
         output.textContent = String(count);
-        if (eyes.children.length !== count) {
-          const markup = [];
-          for (let slot = 0; slot < count; slot += 1) {
-            markup.push(eyeMarkup(slot, count));
-          }
-          eyes.innerHTML = markup.join("");
-        }
         const span = MAX - MIN;
         const filled = span === 0 ? 100 : ((count - MIN) / span) * 100;
         input.style.background =
           "linear-gradient(90deg, var(--accent) " + filled + "%, var(--track) " + filled + "%)";
-        place();
+        if (count === shownCount) return;
+        const box = eyes.getBoundingClientRect();
+        const view = {
+          left: 0,
+          top: 0,
+          right: window.innerWidth,
+          bottom: window.innerHeight,
+        };
+        const { size, points } = layoutEyes(count, view);
+        const now = performance.now();
+        const animate = introduced;
+        const fresh = new Set();
+        const active = activeItems();
+        while (active.length > count) {
+          const item = active.pop();
+          item.dataset.leaving = "1";
+          item.style.pointerEvents = "none";
+          const state = motion.get(item);
+          const fromX = state ? state.x : parseFloat(item.style.left) || 0;
+          const fromY = state ? state.y : parseFloat(item.style.top) || 0;
+          if (!state) snap(item, fromX, fromY, 1);
+          const away = shiftFromCenter(fromX, fromY, box, size, 46);
+          if (animate) seek(item, away.x, away.y, 0, now);
+          else {
+            item.remove();
+            motion.delete(item);
+          }
+        }
+        for (let slot = active.length; slot < count; slot += 1) {
+          const item = createEye(slot);
+          item.style.width = size + "px";
+          item.style.height = size + "px";
+          eyes.appendChild(item);
+          const destX = points[slot].x - box.left;
+          const destY = points[slot].y - box.top;
+          if (animate) {
+            const start = shiftFromCenter(destX, destY, box, size, -34);
+            snap(item, start.x, start.y, 0);
+            seek(item, destX, destY, 1, now);
+          } else {
+            snap(item, destX, destY, 1);
+          }
+          fresh.add(item);
+          active.push(item);
+        }
+        for (let slot = 0; slot < count; slot += 1) {
+          const item = active[slot];
+          if (fresh.has(item)) continue;
+          item.style.width = size + "px";
+          item.style.height = size + "px";
+          const x = points[slot].x - box.left;
+          const y = points[slot].y - box.top;
+          if (animate) seek(item, x, y, 1, now);
+          else snap(item, x, y, 1);
+        }
+        shownCount = count;
+        introduced = true;
+        placedW = window.innerWidth;
+        placedH = window.innerHeight;
       }
 
       function nearestIndex(value, stops) {
@@ -421,6 +555,7 @@
       }
 
       function tick(now) {
+        stepMotion(now);
         const sprites = eyes.querySelectorAll(".sprite");
         sprites.forEach((el) => {
           const slot = Number(el.dataset.slot);
