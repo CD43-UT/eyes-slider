@@ -192,7 +192,6 @@
       const field = document.getElementById("field");
       const eyes = document.getElementById("eyes");
 
-      const LOOK_FOLLOW = 0.4;
       const gaze = Array.from({ length: MAX }, () => ({ x: 0, z: 0 }));
       const sheets = EYES.map(([src]) => {
         const image = new Image();
@@ -435,8 +434,8 @@
             targetZ = Math.max(-16, Math.min(16, (-dy / reach) * 16));
           }
           const state = gaze[slot];
-          state.x += (targetX - state.x) * LOOK_FOLLOW;
-          state.z += (targetZ - state.z) * LOOK_FOLLOW;
+          state.x = targetX;
+          state.z = targetZ;
           const blink = blinkAmount(now, slot);
           paint(el, sheets[Number(el.dataset.speciesIndex)], state.x, state.z, blink);
           el.dataset.lookX = state.x.toFixed(2);
